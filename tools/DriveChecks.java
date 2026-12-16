@@ -47,6 +47,16 @@ public final class DriveChecks {
             values.setProperty("defaultTurn", practice ? "ARC" : "AUTO");
             values.setProperty("axis1", "-LEFT_Y");
             values.setProperty("axis2", practice ? "-RIGHT_Y" : "RIGHT_X");
+            // Exercise the full envelope even if the driver starts in a lower gear.
+            // Actual bindings are checked separately. Motion tests set pivot modes directly.
+            values.setProperty("startGear", "HIGH");
+            values.setProperty("gearDown", "X");
+            values.setProperty("gearUp", "Y");
+            values.setProperty("precision", "A");
+            values.setProperty("stop", "B");
+            for (Mode mode : Mode.values()) {
+                if (mode != Mode.AUTO) values.setProperty(mode.name(), "NONE");
+            }
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             values.store(out, null);
             return new DriversWish(new ByteArrayInputStream(out.toByteArray()), practice);
@@ -64,6 +74,7 @@ public final class DriveChecks {
             new DriveChecks(Drivetrain.CHAIN_6WD).chainDrive();
             for (Drivetrain build : Drivetrain.values()) {
                 new DriveChecks(build).interlocks();
+                new DriveChecks(build).gears();
                 new DriveChecks(build).wheelSpeeds();
                 new DriveChecks(build).manualPivots();
                 new DriveChecks(build).autoPivots();
@@ -83,6 +94,9 @@ public final class DriveChecks {
             DriversWish wish = new DriversWish(new ByteArrayInputStream(data), practice);
             Properties values = new Properties();
             values.load(new ByteArrayInputStream(data));
+            assert wish.gear == Gear.valueOf(values.getProperty("startGear").trim());
+            assert wish.gearUp == Button.valueOf(values.getProperty("gearUp").trim());
+            assert wish.gearDown == Button.valueOf(values.getProperty("gearDown").trim());
             double[] axes = new double[4];
             for (String key : new String[]{"axis1", "axis2"}) {
                 String value = values.getProperty(key).trim();
@@ -101,11 +115,12 @@ public final class DriveChecks {
                 if (wish.precision != Button.NONE) held.add(wish.precision);
                 wish.read(axes, held);
                 assert wish.mode == mode && !wish.conflict && !wish.stopped;
-                assert wish.slow == (wish.precision != Button.NONE);
+                assert wish.precisionHeld == (wish.precision != Button.NONE);
             }
             wish.read(axes, simultaneous);
             assert wish.conflict == (simultaneous.size() > 1);
             for (String invalid : new String[]{"stop=NONE", "precision=" + wish.stop,
+                    "startGear=INVALID", "gearUp=" + wish.stop, "gearDown=" + wish.stop,
                     "axis2=" + values.getProperty("axis1"), "misspelled=A", "ARC=BAD_KEY"}) {
                 Properties broken = (Properties) values.clone();
                 String[] pair = invalid.split("=");
@@ -129,7 +144,7 @@ public final class DriveChecks {
             main.read(new double[]{0, -1, 1, 0}, EnumSet.noneOf(Button.class));
             assert main.drive == 1 && main.turn == 1;
             main.read(new double[]{0, STICK_DEADBAND, 0.001, 0}, EnumSet.noneOf(Button.class));
-            assert main.drive == 0 && main.turn == 0 && !main.slow && main.mode == Mode.AUTO;
+            assert main.drive == 0 && main.turn == 0 && !main.precisionHeld && main.mode == Mode.AUTO;
             practice.read(new double[]{0, -1, 0, 1}, EnumSet.noneOf(Button.class));
             assert practice.drive == 0 && practice.turn == 1;
             practice.read(new double[]{0, -1, 0, 0}, EnumSet.noneOf(Button.class));
@@ -204,6 +219,68 @@ public final class DriveChecks {
             }
         } catch (RuntimeException error) {
             throw new AssertionError("Simulating " + wish.mode, error);
+        }
+    }
+
+    private void gears() {
+        try {
+            for (DriversWish wish : new DriversWish[]{main, practice}) {
+                double[] forward = {0, -1, 0, wish.practice ? -1 : 0};
+                double top = drive.maxWheelMps * (wish.practice ? PRACTICE_SCALE : 1);
+                // Holding an INIT button across START must not shift, even with neutral sticks.
+                wish.read(new double[4], EnumSet.of(wish.gearDown));
+                run(wish, 10);
+                assert wish.gear == Gear.HIGH && drive.targetTps[left] == 0;
+                neutral(wish);
+                wish.read(forward, EnumSet.noneOf(Button.class));
+                run(wish, 100);
+                Button[] taps = {wish.gearDown, wish.gearDown, wish.gearDown, wish.gearUp, wish.gearUp, wish.gearUp};
+                Gear[] expected = {Gear.MEDIUM, Gear.SLOW, Gear.SLOW, Gear.MEDIUM, Gear.HIGH, Gear.HIGH};
+                for (int i = 0; i < taps.length; i++) {
+                    double before = drive.targetTps[left] / build.ticksPerMetre[left];
+                    wish.read(forward, EnumSet.of(taps[i]));
+                    run(wish, 1);
+                    double after = drive.targetTps[left] / build.ticksPerMetre[left];
+                    assert after - before <= MAX_ACCEL_MPS2 * DT + 1e-8;
+                    assert before - after <= MAX_BRAKE_MPS2 * DT + 1e-8;
+                    run(wish, 100);
+                    assert wish.gear == expected[i] : "Held key repeated or gear wrapped";
+                    for (Wheel motor : build.motors) {
+                        int j = motor.ordinal();
+                        assert Math.abs(drive.targetTps[j] / build.ticksPerMetre[j] - top * expected[i].scale) < 1e-7;
+                    }
+                    wish.read(forward, EnumSet.noneOf(Button.class));
+                    run(wish, 1);
+                }
+                wish.read(forward, EnumSet.of(wish.gearDown, wish.gearUp));
+                run(wish, 1);
+                wish.read(forward, EnumSet.of(wish.gearDown));
+                run(wish, 1);
+                assert wish.gear == Gear.HIGH && drive.state == DriveController.State.DRIVING;
+                neutral(wish);
+                wish.read(new double[4], EnumSet.of(wish.gearDown));
+                run(wish, 1);
+                assert wish.gear == Gear.MEDIUM && drive.targetTps[left] == 0;
+                wish.read(forward, EnumSet.of(wish.precision));
+                run(wish, 100);
+                assert Math.abs(drive.targetTps[left] / build.ticksPerMetre[left]
+                        - top * Gear.MEDIUM.scale * PRECISION_SCALE) < 1e-7;
+                wish.read(forward, EnumSet.of(wish.stop, wish.gearUp));
+                run(wish, 1);
+                assert drive.state == DriveController.State.STOP_HELD && drive.targetTps[left] == 0;
+                wish.read(new double[4], EnumSet.of(wish.gearUp));
+                run(wish, 2);
+                assert wish.gear == Gear.MEDIUM : "Shift leaked through stop";
+                neutral(wish);
+                wish.turn = 1;
+                wish.mode = Mode.CENTER;
+                run(wish, 100);
+                assert Math.abs(drive.commandedYaw - drive.maxYaw * Gear.MEDIUM.scale
+                        * (wish.practice ? PRACTICE_SCALE : 1)) < 1e-6;
+                neutral(wish);
+            }
+        } catch (RuntimeException error) {
+            throw new AssertionError("Gear shifts, limits and stop priority", error);
         }
     }
 
@@ -358,7 +435,7 @@ public final class DriveChecks {
             run(main, 1);
             assert drive.mode == rightPivot : "Hysteresis";
             main.drive /= 1 + AUTO_SIDE_BAND + AUTO_HYSTERESIS / 2;
-            main.slow = true;
+            main.precisionHeld = true;
             run(main, 100);
             assert drive.mode == (build == Drivetrain.FOUR_OMNI ? Mode.FRONT_RIGHT : rightPivot);
             main.drive = -main.drive;
@@ -449,12 +526,14 @@ public final class DriveChecks {
             neutral(main);
             Random random = new Random(2026);
             Mode[] modes = Mode.values();
+            Gear[] gears = Gear.values();
             for (int step = 0; step < 30000; step++) {
                 if (step % 37 == 0) {
                     main.mode = modes[random.nextInt(modes.length)];
                     main.drive = 2 * random.nextDouble() - 1;
                     main.turn = 2 * random.nextDouble() - 1;
-                    main.slow = random.nextBoolean();
+                    main.precisionHeld = random.nextBoolean();
+                    main.gear = gears[random.nextInt(gears.length)];
                 }
                 double dt = 0.005 + 0.035 * random.nextDouble();
                 drive.update(main, measured, Double.NaN, dt);

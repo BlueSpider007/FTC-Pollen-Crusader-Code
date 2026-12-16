@@ -54,10 +54,12 @@ final class DriveController {
             boolean neutral = wish.drive == 0 && wish.turn == 0;
             if (wish.stopped || wish.conflict || !(dt > 0 && dt <= LOOP_GAP_S)) {
                 armed = false;
+                wish.updateGear(false);
                 brake(wish.stopped ? State.STOP_HELD : wish.conflict ? State.CONFLICT : State.LOOP_GAP);
                 return;
             }
             if (neutral) armed = true;
+            if (wish.updateGear(armed)) integral = settledSeconds = 0;
             if (!armed || neutral || (wish.mode != Mode.AUTO && wish.mode != Mode.ARC && wish.turn == 0)) {
                 brake(armed ? State.READY : State.CENTRE_STICKS);
                 mode = physicalPivot(wish.mode);
@@ -125,7 +127,7 @@ final class DriveController {
 
     private void plan(DriversWish wish, double dt) {
         try {
-            double scale = (wish.practice ? PRACTICE_SCALE : 1) * (wish.slow ? PRECISION_SCALE : 1);
+            double scale = wish.speedScale();
             double speed = maxWheelMps * scale;
             double forward = wish.drive * speed;
             boolean tank = wish.layout == DriversWish.Layout.TANK;
@@ -182,7 +184,7 @@ final class DriveController {
             boolean sameSide = mode.side * ratio > 0;
             double sideBand = AUTO_SIDE_BAND + (sameSide ? AUTO_HYSTERESIS : 0);
             if (Math.abs(Math.abs(ratio) - 1) > sideBand) return Mode.ARC;
-            if (build == Drivetrain.FOUR_OMNI && wish.slow
+            if (build == Drivetrain.FOUR_OMNI && wish.precisionHeld
                     && Math.max(Math.abs(forward), Math.abs(measuredForward)) <= AUTO_CORNER_MAX_MPS) {
                 if (forward > 0) return rightSide ? Mode.FRONT_RIGHT : Mode.FRONT_LEFT;
                 return rightSide ? Mode.BACK_RIGHT : Mode.BACK_LEFT;

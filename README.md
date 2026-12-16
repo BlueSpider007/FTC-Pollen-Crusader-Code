@@ -25,6 +25,8 @@ The robot runs **`Super_OpMode`** on FTC SDK 12.0.0 for BIOBUZZ (2026–27). The
 | --- | --- | --- |
 | X during INIT | Switch between `CHAIN_6WD` and the old `REAR_GRIP` build | Same |
 | Y during INIT | Switch to practice | Switch to main |
+| X after START | Shift down one gear | Same |
+| Y after START | Shift up one gear | Same |
 | Sticks | Left Y drives, right X steers | Left Y and right Y drive each side at up to 35% wheel speed |
 | Stop | B, then release and centre sticks | Same |
 | Precision | Hold A | Hold left stick button |
@@ -34,13 +36,15 @@ The robot runs **`Super_OpMode`** on FTC SDK 12.0.0 for BIOBUZZ (2026–27). The
 | Rear corner request | Hold left or right trigger | Same |
 | Free arc | Hold D-pad down to override automatic selection | Default |
 
+Both profiles start in **Medium**. Tap **X** for Slow or **Y** for High. Slow uses 35%, Medium 65% and High 100% of the selected profile's speed limit. Release both buttons between shifts. The gear stays selected when you let go of the sticks. The Driver Station shows the gear and the current speed cap.
+
 A pivot button chooses the pivot. Steer with the right stick in main or the difference between the sticks in practice. On **CHAIN_6WD**, a centre spin turns about the midpoint of the **middle axle**. A side or corner request stops that chain so the robot turns about the corresponding middle tyre. Both ends can swing sideways. The two chains cannot hold a front or rear corner independently.
 
-Use **X** only when changing physical builds. The old rear grip layout turns about the rear axle. The original four-motor layout stays available by adding `Drivetrain.FOUR_OMNI` to `INIT_DRIVETRAINS` and rebuilding after restoring independent front motors.
+During INIT use **X** only when changing physical builds. The old rear grip layout turns about the rear axle. The original four-motor layout stays available by adding `Drivetrain.FOUR_OMNI` to `INIT_DRIVETRAINS` and rebuilding after restoring independent front motors.
 
 ## Editing and testing
 
-- [drivers-wish.properties](TeamCode/src/main/assets/drivers-wish.properties) and [drivers-wish.example.properties](TeamCode/src/main/assets/drivers-wish.example.properties) hold the keybinds, axes and layouts. Rebuild and deploy after edits.
+- [drivers-wish.properties](TeamCode/src/main/assets/drivers-wish.properties) and [drivers-wish.example.properties](TeamCode/src/main/assets/drivers-wish.example.properties) hold the keybinds, starting gear, axes and layouts. Rebuild and deploy after edits.
 - [DriveConstants.java](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/DriveConstants.java) holds motor names, axle positions, gearbox and chain ratios, rollout scales, gains, speed limits and the selectable builds.
 - [Super_OpMode.java](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Super_OpMode.java) is the live TeleOp. The disabled copy under `code/` is historical and outside the app build.
 

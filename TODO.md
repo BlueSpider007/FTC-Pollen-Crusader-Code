@@ -31,6 +31,7 @@ The team confirmed two rear motors, equal sprockets on all three axles, 90 mm th
 
 ## Tune on the actual tiles
 
+- [ ] In Practice, verify Medium at START, X for a downshift and Y for an upshift. Check one shift per tap and a smooth speed change in both directions. Verify precision and B in all three gears. Repeat in Main once the robot tracks straight.
 - [ ] Check straight tracking and compare target and measured ticks/s on each motor under load. Verify the weakest motor can maintain the speed cap with a partly discharged battery.
 - [ ] Test starts and reversals. Adjust `CHAIN_TAKEUP_MPS` and `CHAIN_TAKEUP_ACCEL_MPS2` if the chains jerk or hesitate. Correct excessive slack or binding mechanically first.
 - [ ] Tune acceleration, braking, roller speed, yaw and lateral limits in small steps. Test slow arcs, reverse turns, middle axle spins, pivots about each middle tyre and transitions back to straight driving. Measure turn time and overshoot in both directions.

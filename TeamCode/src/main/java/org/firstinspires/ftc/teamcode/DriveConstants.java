@@ -123,6 +123,21 @@ final class DriveConstants {
     static final double GRAVITY_MPS2 = 9.81;
     static final double TIP_MARGIN = 0.55;          // usable fraction of static tip estimate
 
+    // Software gears scale the driver's speed range. The gearbox and encoder ratios stay fixed.
+    enum Gear {
+        SLOW(0.35), MEDIUM(0.65), HIGH(1.00);
+
+        final double scale;
+
+        Gear(double scale) {
+            try {
+                this.scale = scale;
+            } catch (RuntimeException error) {
+                throw new IllegalArgumentException("Invalid gear scale", error);
+            }
+        }
+    }
+
     // Stick shaping and automatic pivot selection. Key assignments live in drivers-wish.properties.
     static final double STICK_DEADBAND = 0.06;
     static final double STICK_CUBIC_BLEND = 0.35;
@@ -231,6 +246,10 @@ final class DriveConstants {
                     && MAX_CORRECTION_FRACTION < 1 && (!OVERRIDE_HUB_PIDF
                     || (VELOCITY_P >= 0 && VELOCITY_I >= 0 && VELOCITY_D >= 0 && VELOCITY_F >= 0)))) {
                 throw new IllegalArgumentException("Check yaw and velocity gains");
+            }
+            if (!(Gear.SLOW.scale > 0 && Gear.SLOW.scale < Gear.MEDIUM.scale
+                    && Gear.MEDIUM.scale < Gear.HIGH.scale && Gear.HIGH.scale == 1)) {
+                throw new IllegalArgumentException("Gears must increase from slow to 100% in high");
             }
             if (!(STICK_DEADBAND >= 0 && STICK_DEADBAND < 1 && STICK_CUBIC_BLEND >= 0
                     && STICK_CUBIC_BLEND <= 1 && TRIGGER_THRESHOLD > 0 && TRIGGER_THRESHOLD <= 1

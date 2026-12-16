@@ -174,14 +174,15 @@ public class Super_OpMode extends LinearOpMode {
             telemetry.addData("Profile", "%s %s | %s", wish.practice ? "Practice" : "Main",
                     wish.layout, wish.profile == Button.NONE ? "locked" : wish.profile + " to switch");
             telemetry.addData("Controls", "Stop %s | precision %s | %s", wish.stop, wish.precision, wish.defaultTurn);
+            telemetry.addData("Gear at START", "%s | %s down | %s up", wish.gear, wish.gearDown, wish.gearUp);
             telemetry.addData("Feedback", "%s | %s PIDF", robot.yawSource, OVERRIDE_HUB_PIDF ? "custom" : "hub");
             if (Double.isFinite(robot.imuYaw)) telemetry.addData("IMU", "%+.2f rad/s (right +)", robot.imuYaw);
             if (drive.build == Drivetrain.CHAIN_6WD) {
                 telemetry.addData("Chain", "2 rear motors | %.0f mm centre | %.2f:1", TRACTION_DIAMETER_M * 1000,
                         CHAIN_CENTRE_RATIO);
             }
-            telemetry.addData("Wheel", "%.2f ticks/rev | %.2f m/s max", drive.build.ticksPerRev,
-                    drive.maxWheelMps * (wish.practice ? PRACTICE_SCALE : 1));
+            telemetry.addData("Wheel", "%.2f ticks/rev | %.2f m/s in %s", drive.build.ticksPerRev,
+                    drive.maxWheelMps * wish.gear.scale * (wish.practice ? PRACTICE_SCALE : 1), wish.gear);
             telemetry.addData("Track / base", "%.0f / %.0f mm", drive.build.trackM * 1000, WHEELBASE_M * 1000);
             telemetry.addData("Pivot axle", "%.0f mm from rear | %.2f rad/s max",
                     (drive.build.pivotForwardM + WHEELBASE_M / 2) * 1000, drive.maxYaw);
@@ -198,8 +199,10 @@ public class Super_OpMode extends LinearOpMode {
     private void showDrive(DriveHardware robot, DriveController drive, DriversWish wish, double time, double dt) {
         try {
             telemetry.addData("Drive", "%s | %.1f s | %.1f ms", connected ? drive.state : "NO GAMEPAD", time, dt * 1000);
-            telemetry.addData("Driver", "%s | %s%s | %.2f drive | %.2f turn", drive.build, wish.layout,
-                    wish.slow ? " slow" : "", wish.drive, wish.turn);
+            double scale = wish.speedScale();
+            telemetry.addData("Gear", "%s%s | %.2f%% | %.2f m/s target cap", wish.gear,
+                    wish.precisionHeld ? " + precision" : "", 100 * scale, drive.maxWheelMps * scale);
+            telemetry.addData("Driver", "%s | %s | %.2f drive | %.2f turn", drive.build, wish.layout, wish.drive, wish.turn);
             telemetry.addData("Pivot", "%s -> %s%s", wish.mode, drive.mode, drive.limited ? " (limited)" : "");
             telemetry.addData("Speed", "%.2f m/s | %s", drive.measuredForward, robot.yawSource);
             telemetry.addData("Yaw rad/s", "goal %.2f | cmd %.2f | read %.2f",

@@ -44,10 +44,12 @@ Open [drivers-wish.properties](../TeamCode/src/main/assets/drivers-wish.properti
 | `axis1`, `axis2` | Choose two distinct axes from `LEFT_X`, `LEFT_Y`, `RIGHT_X`, `RIGHT_Y`. A leading minus reverses the value. Stick up is negative on FTC gamepads. |
 | `defaultTurn` | `AUTO` assists when the sticks are near a pivot. `ARC` keeps the continuous drive/turn mix. |
 | `profile`, `hardware` | INIT-only selection buttons. |
+| `startGear` | Starting speed range for this profile. Choose `SLOW`, `MEDIUM` or `HIGH`. |
+| `gearDown`, `gearUp` | After START, tap to shift by one step. |
 | `precision`, `stop` | Hold for fine control or a drive stop. The stop binding is required. |
 | `ARC`, `CENTER`, `LEFT_SIDE`, `RIGHT_SIDE`, `FRONT_LEFT`, `FRONT_RIGHT`, `BACK_LEFT`, `BACK_RIGHT` | Each button overrides the default while held. Release to return to the default. |
 
-Use `A`, `B`, `X`, `Y`, `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, `LEFT_BUMPER`, `RIGHT_BUMPER`, `LEFT_TRIGGER`, `RIGHT_TRIGGER`, `LEFT_STICK` or `RIGHT_STICK`. Stick buttons mean clicks. Triggers engage at `TRIGGER_THRESHOLD`. Use `NONE` to disable an optional button. Use each active button only once per file. Keep every setting, including disabled ones. Names are case-sensitive. Both files are checked at INIT.
+Use `A`, `B`, `X`, `Y`, `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, `LEFT_BUMPER`, `RIGHT_BUMPER`, `LEFT_TRIGGER`, `RIGHT_TRIGGER`, `LEFT_STICK` or `RIGHT_STICK`. Stick buttons mean clicks. Triggers engage at `TRIGGER_THRESHOLD`. Use `NONE` to disable an optional button. Each button can have one INIT action and one driving action. Keep every setting, including disabled ones. Names are case-sensitive. Both files are checked at INIT.
 
 To try conventional two-stick tank control at normal speed, change just these lines in the main file. The practice file has its own reduced wheel-speed cap.
 
@@ -59,6 +61,20 @@ defaultTurn=ARC
 ```
 
 In tank mode, move the sticks equally for straight driving, move them in opposite directions to spin, or centre one stick to stop that side. The controller applies deadband and blends linear and cubic response before mixing the sticks. The practice wheel cap is 35% and precision multiplies the current cap by 36%.
+
+## Shift gears
+
+Both driver files start in **Medium**. After START, centre the sticks and release X and Y. Tap **X** to shift down or **Y** to shift up. You can shift while stationary, driving or turning. Holding a button gives one shift. Pressing both together leaves the gear unchanged. Release both before the next shift. Shifting past Slow or High keeps the current gear.
+
+| Gear | Profile speed | Main straight target per side | Practice straight target per side |
+| --- | ---: | ---: | ---: |
+| Slow | 35% | 784 ticks/s | 274 ticks/s |
+| Medium | 65% | 1,456 ticks/s | 510 ticks/s |
+| High | 100% | 2,240 ticks/s | 784 ticks/s |
+
+These are approximate full-stick targets with the current settings. High uses the full configured speed for the profile. The gear scales forward and turn requests before the motion limits and acceleration ramp. During a downshift the robot can briefly be above the new target as it slows. Hold precision to reduce the selected speed temporarily. The gear stays selected through neutral and B stops. Starting a new OpMode restores `startGear`.
+
+Change the fractions in `DriveConstants.Gear` and the buttons in each driver file. The physical gearbox, 1:1 chains and encoder conversion stay the same in all three software gears.
 
 ## How pivots work
 
@@ -122,7 +138,7 @@ If you weigh the **whole** robot, enter that mass and its measured centre in `CH
 5. Limit yaw using wheel speed, roller speed, measured forward speed and an estimated acceleration budget. The fastest roller travels sideways at `abs(w) × distance from the pivot axle to the farther end axle`. With a centred traction axle that distance is 144 mm, compared with 288 mm on `REAR_GRIP`. A centre axle offset increases the distance on one end.
 6. Scale both sides together to preserve the turn shape. The controller checks centripetal acceleration at the loaded centre of gravity before and after the speed ramp. Static tipping limits use `gravity × margin × distance to the nearest support edge / height` along each axis. This assumes both end axles support the chassis. Check for rocking or wheel lift on the real frame. These estimates cannot guarantee traction or prevent a tip.
 7. On `CHAIN_6WD`, limit acceleration from rest to `CHAIN_TAKEUP_ACCEL_MPS2` (1.5 m/s²) below `CHAIN_TAKEUP_MPS` (0.10 m/s). Interpolate both sides by the same fraction. Send a zero-speed target on a reversing side before taking up slack in the opposite direction. This controls the command, and the actual shaft can still be moving. Neutral, stop and faults bypass the ramp.
-8. Convert each side speed to motor ticks/s using its own rollout. The main profile's initial ceilings are about 1.195 m/s straight ahead and 5.0 rad/s for a centre spin on `CHAIN_6WD`. The old rear-axle spin is limited to 2.95 rad/s. Actual performance depends on load, battery, chain condition and surface.
+8. Convert each side speed to motor ticks/s using its own rollout. In High the main profile's ceilings are about 1.195 m/s straight ahead and 5.0 rad/s for a centre spin on `CHAIN_6WD`. The old rear-axle spin is limited to 2.95 rad/s. Actual performance depends on load, battery, chain condition and surface.
 
 ## Read the Driver Station
 
@@ -131,19 +147,20 @@ During INIT, check hardware, profile, encoder position, feedback source and geom
 | Display | Interpretation |
 | --- | --- |
 | Drive | Controller state, elapsed time and last loop interval |
-| Driver | Selected build, stick layout, precision indication, shaped throttle and steering |
+| Gear | Selected gear, precision indication, combined percentage of full drive speed and wheel speed target cap |
+| Driver | Selected build, stick layout, shaped throttle and steering |
 | Pivot | Requested mode, effective mode and whether the controller is limiting or ramping |
 | Yaw | Feasible goal, wheel command after feedback and ramping, measured rate in rad/s |
 | LEFT_CHAIN and RIGHT_CHAIN | Target, measured and target minus measured in ticks/s, followed by cumulative signed rear encoder position in ticks. Only the four-motor build uses FLOAT for a corner assist. |
 
 These **simulated steady commands** use the initial geometry and main profile after the ramp. Check signs before comparing magnitudes. With real feedback, the numbers can change.
 
-| CHAIN_6WD request | Left chain ticks/s | Right chain ticks/s |
+| CHAIN_6WD request | Medium left / right (ticks/s) | High left / right (ticks/s) |
 | --- | ---: | ---: |
-| Full straight forward | +2240 | +2240 |
-| Full clockwise centre spin | +1490 | −1490 |
-| Full clockwise right pivot | +2193 | 0 |
-| Full clockwise left pivot | 0 | −2193 |
+| Full straight forward | +1456 / +1456 | +2240 / +2240 |
+| Full clockwise centre spin | +969 / −969 | +1490 / −1490 |
+| Full clockwise right pivot | +1456 / 0 | +2193 / 0 |
+| Full clockwise left pivot | 0 / −1456 | 0 / −2193 |
 
 ### If motion stops
 
@@ -169,7 +186,7 @@ Java `try/catch` blocks add context to errors. The OpMode closes the hardware be
 
 ## Repeat the checks
 
-- `./tools/test-drive.sh` needs a JDK and a POSIX shell. It validates both actual driver files, then checks pivots, chain reversals, ramp limits, simulated motor lag, failed sensors, timing gaps and 30,000 changing samples per build. It accepts remapped controls.
+- `./tools/test-drive.sh` needs a JDK and a POSIX shell. It validates both actual driver files, then checks gear shifts, pivots, chain reversals, ramp limits, simulated motor lag, failed sensors, timing gaps and 30,000 changing samples per build. It accepts remapped controls.
 - `./gradlew :TeamCode:assembleDebug` builds the Android app. Use the Gradle JDK from Android Studio and an installed Android SDK.
 - `./tools/test-drive.sh --sdk` adds motor port tests after the first Android build. Set `ANDROID_HOME` if your SDK is outside `~/Android/Sdk`. The script reads the cached FTC libraries with `unzip` and uses in-memory motors to exercise name lookup, hardware switching, signed velocity, brake behaviour and cleanup after a failed write.
 

@@ -36,7 +36,7 @@ final class DriversWish {
     }
 
     final Layout layout;
-    final Button profile, hardware, stop, precision;
+    final Button profile, hardware, stop, precision, gearUp, gearDown;
     final Mode defaultTurn;
     final boolean practice;
     private final Axis first, second;
@@ -46,7 +46,9 @@ final class DriversWish {
 
     // Reused for every sample. Positive drive means forward, positive turn means clockwise.
     double drive, turn;
-    boolean slow, stopped, conflict;
+    boolean precisionHeld, stopped, conflict;
+    Gear gear;
+    private boolean upHeld, downHeld, shiftReady;
     Mode mode;
 
     DriversWish(InputStream stream, boolean practice) throws IOException {
@@ -69,6 +71,11 @@ final class DriversWish {
             mode = defaultTurn;
             profile = binding(values, "profile");
             hardware = binding(values, "hardware");
+            // INIT buttons are available for driving again after START.
+            assigned.clear();
+            gear = Gear.valueOf(setting(values, "startGear"));
+            gearUp = binding(values, "gearUp");
+            gearDown = binding(values, "gearDown");
             stop = binding(values, "stop");
             precision = binding(values, "precision");
             if (stop == Button.NONE) throw new IllegalArgumentException("Choose a stop button");
@@ -112,7 +119,9 @@ final class DriversWish {
             double b = shape(axes[second.ordinal()] * (invertSecond ? -1 : 1));
             drive = layout == Layout.TANK ? (a + b) / 2 : a;
             turn = layout == Layout.TANK ? (a - b) / 2 : b;
-            slow = held.contains(precision);
+            upHeld = held.contains(gearUp);
+            downHeld = held.contains(gearDown);
+            precisionHeld = held.contains(precision);
             stopped = held.contains(stop);
             conflict = false;
             Mode requested = null;
@@ -125,6 +134,29 @@ final class DriversWish {
             mode = requested == null ? defaultTurn : requested;
         } catch (RuntimeException error) {
             throw new IllegalArgumentException("Could not read " + layout + " controls", error);
+        }
+    }
+
+    // Called only during active driving. Require a release after START, a stop or a double press.
+    boolean updateGear(boolean armed) {
+        try {
+            Gear previous = gear;
+            if (armed && shiftReady && upHeld != downHeld) {
+                if (upHeld) gear = gear == Gear.SLOW ? Gear.MEDIUM : Gear.HIGH;
+                else gear = gear == Gear.HIGH ? Gear.MEDIUM : Gear.SLOW;
+            }
+            shiftReady = armed && !upHeld && !downHeld;
+            return gear != previous;
+        } catch (RuntimeException error) {
+            throw new IllegalStateException("Gear selection failed", error);
+        }
+    }
+
+    double speedScale() {
+        try {
+            return gear.scale * (practice ? PRACTICE_SCALE : 1) * (precisionHeld ? PRECISION_SCALE : 1);
+        } catch (RuntimeException error) {
+            throw new IllegalStateException("Invalid speed selection", error);
         }
     }
 

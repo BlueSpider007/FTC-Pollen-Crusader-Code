@@ -21,3 +21,7 @@ The current build uses two rear motors and six chain-driven wheels. The older la
 > the motors that drive are still the rear two motors
 
 > Same sprocket size on all three axles, 90 mm centre wheels
+
+## Driver controls
+
+> add gear switching mechanics like slow, medium, high(max speed)
