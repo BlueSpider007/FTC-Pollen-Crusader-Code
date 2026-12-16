@@ -25,3 +25,15 @@ The current build uses two rear motors and six chain-driven wheels. The older la
 ## Driver controls
 
 > add gear switching mechanics like slow, medium, high(max speed)
+
+## Pivot controls
+
+> bind the pivot around left centre to lb and the right pivot to rb and the straight to lt
+
+The following correction makes LT the centre spin.
+
+> nono lt is pivot around centre
+
+## Control Hub mounting
+
+> the control hub is facing port side to left and top side up

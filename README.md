@@ -8,7 +8,7 @@ The robot runs **`Super_OpMode`** on FTC SDK 12.0.0 for BIOBUZZ (2026–27). The
 
 1. Configure the two rear REV HD Hex motors as `CH_Motor_02` (left) and `CH_Motor_03` (right). Plug each encoder into its matching port. The centre and front wheels need no hardware entries.
 2. Open this repository in Android Studio and run **TeamCode** on the Robot Controller. Select **Super_OpMode** in TeleOp on the Driver Station.
-3. Secure the robot with all wheels clear and stay clear of both chains. Press **INIT** with the controls released. Confirm **CHAIN_6WD** and press **Y** for the slower practice profile.
+3. Secure the robot with all wheels clear and stay clear of both chains. Press **INIT** with the controls released. Confirm **CHAIN_6WD** and press **Y** for the slower practice profile. Check **Hub mount** for logo up and USB left. **Feedback** shows IMU when available and encoders otherwise.
 4. Centre the sticks and press **START**. Gently move one stick at a time in practice. All three wheels on the corresponding side should drive together. Forward travel should give a positive reading for that chain. Press **B** for a drive stop and the Driver Station **STOP** to end the OpMode.
 5. Check the [calibration list](TODO.md) before full-speed testing. Measure the centre axle location, traction tyre spacing and balance. Tune the limits under load.
 
@@ -30,10 +30,12 @@ The robot runs **`Super_OpMode`** on FTC SDK 12.0.0 for BIOBUZZ (2026–27). The
 | Sticks | Left Y drives, right X steers | Left Y and right Y drive each side at up to 35% wheel speed |
 | Stop | B, then release and centre sticks | Same |
 | Precision | Hold A | Hold left stick button |
-| Centre spin | Hold D-pad up | Hold A |
-| Left or right pivot | Hold D-pad left or right | Hold left or right bumper |
-| Front corner request | Hold left or right bumper | Hold D-pad left or right |
-| Rear corner request | Hold left or right trigger | Same |
+| Centre spin | Hold **LT** (left trigger) | Same |
+| Left pivot | Hold **LB** (left bumper) | Same |
+| Right pivot | Hold **RB** (right bumper) | Same |
+| Front corner request | Hold D-pad left or right | Same |
+| Rear-left corner request | Hold D-pad up | Hold A |
+| Rear-right corner request | Hold RT (right trigger) | Same |
 | Free arc | Hold D-pad down to override automatic selection | Default |
 
 Both profiles start in **Medium**. Tap **X** for Slow or **Y** for High. Slow uses 35%, Medium 65% and High 100% of the selected profile's speed limit. Release both buttons between shifts. The gear stays selected when you let go of the sticks. The Driver Station shows the gear and the current speed cap.

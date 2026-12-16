@@ -176,7 +176,11 @@ public class Super_OpMode extends LinearOpMode {
             telemetry.addData("Controls", "Stop %s | precision %s | %s", wish.stop, wish.precision, wish.defaultTurn);
             telemetry.addData("Gear at START", "%s | %s down | %s up", wish.gear, wish.gearDown, wish.gearUp);
             telemetry.addData("Feedback", "%s | %s PIDF", robot.yawSource, OVERRIDE_HUB_PIDF ? "custom" : "hub");
-            if (Double.isFinite(robot.imuYaw)) telemetry.addData("IMU", "%+.2f rad/s (right +)", robot.imuYaw);
+            if (USE_IMU) {
+                telemetry.addData("Hub mount", "Logo %s | USB %s", HUB_LOGO_FACING, HUB_USB_FACING);
+                if (Double.isFinite(robot.imuYaw)) telemetry.addData("IMU", "%+.2f rad/s (right +)", robot.imuYaw);
+                else telemetry.addData("IMU", "Check device name '%s' and configuration", IMU_NAME);
+            }
             if (drive.build == Drivetrain.CHAIN_6WD) {
                 telemetry.addData("Chain", "2 rear motors | %.0f mm centre | %.2f:1", TRACTION_DIAMETER_M * 1000,
                         CHAIN_CENTRE_RATIO);

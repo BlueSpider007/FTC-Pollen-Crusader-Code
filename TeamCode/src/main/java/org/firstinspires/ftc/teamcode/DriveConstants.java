@@ -94,11 +94,12 @@ final class DriveConstants {
     static final double VELOCITY_D = 0.0;
     static final double VELOCITY_F = 32767.0 / FREE_TICKS_PER_SEC;
 
-    // TODO verify the REV IMU name and both mounting directions before enabling.
-    static final boolean USE_IMU = false;
-    static final String IMU_NAME = "imu";
+    // Control Hub mounted flat. Directions are relative to the robot facing forward.
+    // Use the USB edge for "port side". If the IMU is unavailable, use encoder yaw.
+    static final boolean USE_IMU = true;
+    static final String IMU_NAME = "imu"; // FTC default, verify on the Driver Station
     static final String HUB_LOGO_FACING = "UP";
-    static final String HUB_USB_FACING = "FORWARD";
+    static final String HUB_USB_FACING = "LEFT";
     static final double YAW_KP = 0.16;              // rate error -> corrective angular speed
     static final double YAW_KI = 0.18;              // per second
     static final double YAW_KD = 0.004;             // seconds, derivative on filtered measurement

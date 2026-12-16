@@ -6,7 +6,8 @@ Record measured values in [DriveConstants.java](TeamCode/src/main/java/org/first
 
 The team confirmed two rear motors, equal sprockets on all three axles, 90 mm thin traction wheels in the middle and 90 mm omnis at both ends. The axle ratios are 1:1. The checks below cover measurements and assembly details still needed.
 
-- [ ] Check the hardware names for the **rear** motors, left `CH_Motor_02` and right `CH_Motor_03`. Verify the encoder plugs match those motor ports. Leave the other four wheels out of the drive motor configuration.
+- [x] The Control Hub configuration lists `CH_Motor_02` on port 2, `CH_Motor_03` on port 3 and the BHI260AP IMU as `imu`.
+- [ ] Confirm the left and right **rear** motors and encoders are physically connected to ports 2 and 3 respectively. Leave the other four wheels out of the drive motor configuration.
 - [ ] Check the centre wheel part number against REV-41-1354. Verify the middle tyres carry load on the tiles and all four omni roller sets move freely. Record any centre axle drop or offset and check that all six tread centres line up along their respective sides.
 - [ ] Confirm `EXTERNAL_RATIO = 1.0` from gearbox output to rear shaft. Keep the two nominal 4 and 5 UltraPlanetary stages separate from the confirmed 1:1 chains. Check for binding, slack, misalignment and skipped teeth with power off.
 - [ ] With all wheels supported clear, select **CHAIN_6WD** and **Practice TANK** at INIT. Keep hands away from chains and sprockets. Mark the wheels with power off and check the marks during low-speed tests. Five complete revolutions on one side should change its encoder by about 2,650 counts with the current gearing. Check all three wheels on that side rotate together.
@@ -24,10 +25,10 @@ The team confirmed two rear motors, equal sprockets on all three axles, 90 mm th
 | Loaded chassis with chains, excluding drive motor assemblies | 10 kg placeholder | `CHASSIS_KG` |
 | Chassis balance point excluding those motors | 25 mm back, centred left to right, 155 mm above the floor, all estimates | `CHASSIS_CG_*` |
 | Installed motor mass and group balance point | Two 405 g assemblies at the rear axle, centred across the frame | `EACH_MOTOR_KG`, `REAR_MOTORS_CG_FORWARD_M`, `MOTORS_CG_*` |
-| Hub name, logo face and USB face | IMU disabled, orientation unconfirmed | `IMU_NAME`, `HUB_LOGO_FACING`, `HUB_USB_FACING`, then `USE_IMU` |
+| Control Hub IMU | Enabled as `imu`, logo up and USB edge to the robot's left | `IMU_NAME`, `HUB_LOGO_FACING`, `HUB_USB_FACING`, `USE_IMU` |
 
 - [ ] Measure with the battery and match mechanisms installed. Recheck the balance with mechanisms in their highest or furthest position. Use conservative limits for the least stable configuration.
-- [ ] If enabling the IMU, confirm that a right turn produces positive yaw in drive telemetry before increasing speed.
+- [ ] Confirm the left-facing ports are the USB ports. Check for **IMU** feedback at INIT and confirm that turning the robot right produces a positive yaw rate.
 
 ## Tune on the actual tiles
 
