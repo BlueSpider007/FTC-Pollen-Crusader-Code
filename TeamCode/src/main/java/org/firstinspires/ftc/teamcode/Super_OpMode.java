@@ -31,97 +31,206 @@ package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
-import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.util.ElapsedTime;
-import com.qualcomm.robotcore.util.Range;
+import com.qualcomm.robotcore.util.RobotLog;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.EnumSet;
 
-/*
- * This file contains a minimal example of a Linear "OpMode". An OpMode is a 'program' that runs in either
- * the autonomous or the teleop period of an FTC match. The names of OpModes appear on the menu
- * of the FTC Driver Station. When a selection is made from the menu, the corresponding OpMode
- * class is instantiated on the Robot Controller and executed.
- *
- * This particular OpMode just executes a basic Tank Drive Teleop for a two wheeled robot
- * It includes all the skeletal structure that all linear OpModes contain.
- *
- * Use Android Studio to Copy this Class, and Paste it into your team's code folder with a new name.
- * Remove or comment out the @Disabled line to add this OpMode to the Driver Station OpMode list
- */
+import static org.firstinspires.ftc.teamcode.DriveConstants.*;
+import static org.firstinspires.ftc.teamcode.DriversWish.Axis;
+import static org.firstinspires.ftc.teamcode.DriversWish.Button;
 
-@TeleOp(name="Super_OpMode")
+/** Select physical drivetrain and driver profile during INIT, then centre both sticks. */
+@TeleOp(name = "Super_OpMode")
 public class Super_OpMode extends LinearOpMode {
+    private final Gamepad pad = new Gamepad();
+    private final double[] axes = new double[Axis.values().length];
+    private final EnumSet<Button> held = EnumSet.noneOf(Button.class);
+    private boolean connected;
 
-    // Declare OpMode members.
-    private ElapsedTime runtime = new ElapsedTime();
-    private DcMotor leftBackDrive = null;
-    private DcMotor leftFrontDrive = null;
-    private DcMotor rightBackDrive = null;
-    private DcMotor rightFrontDrive = null;
+    @Override public void runOpMode() {
+        // Closing the hardware stops every mapped motor on STOP, interruption or an exception.
+        try (DriveHardware robot = new DriveHardware()) {
+            DriveController drive = new DriveController(DEFAULT_DRIVETRAIN);
+            DriversWish primary = loadProfile(false);
+            DriversWish practice = loadProfile(true);
+            DriversWish wish = primary;
+            robot.initialize(hardwareMap, drive.build);
+            telemetry.setMsTransmissionInterval(TELEMETRY_MS);
 
-    @Override
-    public void runOpMode() {
-        telemetry.addData("Status", "Initialized");
-        telemetry.update();
+            ElapsedTime clock = new ElapsedTime();
+            int selection = 0;
+            boolean released = false;
+            String warning = null;
+            double nextDisplay = 0;
+            while (opModeInInit()) {
+                readControls(wish);
+                boolean profile = held.contains(wish.profile);
+                boolean hardware = held.contains(wish.hardware);
+                if (connected && released && profile != hardware) {
+                    if (profile) {
+                        wish = wish.practice ? primary : practice;
+                    } else {
+                        // Advance even after a rejected selection so the next tap can skip it.
+                        selection = (selection + 1) % INIT_DRIVETRAINS.length;
+                        Drivetrain next = INIT_DRIVETRAINS[selection];
+                        warning = robot.select(hardwareMap, next);
+                        if (warning == null) drive = new DriveController(next);
+                    }
+                    nextDisplay = 0;
+                }
+                released = connected && !profile && !hardware;
+                if (clock.milliseconds() >= nextDisplay) {
+                    robot.sample();
+                    showInit(robot, drive, wish, warning);
+                    nextDisplay = clock.milliseconds() + TELEMETRY_MS;
+                }
+                sleep(LOOP_MS);
+            }
+            if (isStopRequested()) return;
+            waitForStart();
+            clock.reset();
+            nextDisplay = 0;
+            double previous = -LOOP_MS / 1000.0;
+            while (opModeIsActive()) {
+                double startedMs = clock.milliseconds();
+                robot.sample();
+                readControls(wish);
+                double now = clock.seconds();
+                double dt = now - previous;
+                previous = now;
+                drive.update(wish, robot.measuredTps, robot.imuYaw, dt);
+                if (isStopRequested()) break;
+                robot.apply(drive);
+                if (startedMs >= nextDisplay) {
+                    showDrive(robot, drive, wish, now, dt);
+                    nextDisplay = startedMs + TELEMETRY_MS;
+                }
+                long remaining = Math.round(LOOP_MS - (clock.milliseconds() - startedMs));
+                if (remaining > 0) sleep(remaining);
+            }
+        } catch (IOException | RuntimeException error) {
+            showFault(error);
+        }
+    }
 
-        // Initialize the hardware variables. Note that the strings used here as parameters
-        // to 'get' must correspond to the names assigned during the robot configuration
-        // step (using the FTC Robot Controller app on the phone).
-        leftBackDrive  = hardwareMap.get(DcMotor.class, "CH_Motor_02");
-        leftFrontDrive  = hardwareMap.get(DcMotor.class, "CH_Motor_00");
-        rightBackDrive = hardwareMap.get(DcMotor.class, "CH_Motor_03");
-        rightFrontDrive = hardwareMap.get(DcMotor.class, "CH_Motor_01");
+    private DriversWish loadProfile(boolean practice) throws IOException {
+        String name = practice ? PRACTICE_FILE : DRIVER_FILE;
+        try (InputStream stream = hardwareMap.appContext.getAssets().open(name)) {
+            return new DriversWish(stream, practice);
+        } catch (IOException error) {
+            throw new IOException("Cannot read " + name, error);
+        }
+    }
 
-        // To drive forward, most robots need the motor on one side to be reversed, because the axles point in opposite directions.
-        // Pushing the left stick forward MUST make robot go forward. So adjust these two lines based on your first test drive.
-        // Note: The settings here assume direct drive on left and right wheels.  Gear Reduction or 90 Deg drives may require direction flips
-        leftBackDrive.setDirection(DcMotor.Direction.REVERSE);
-        leftFrontDrive.setDirection(DcMotor.Direction.REVERSE);
-        rightBackDrive.setDirection(DcMotor.Direction.FORWARD);
-        rightFrontDrive.setDirection(DcMotor.Direction.FORWARD);
+    private void readControls(DriversWish wish) {
+        try {
+            pad.copy(gamepad1);
+            connected = pad.getGamepadId() >= 0;
+            axes[Axis.LEFT_X.ordinal()] = pad.left_stick_x;
+            axes[Axis.LEFT_Y.ordinal()] = pad.left_stick_y;
+            axes[Axis.RIGHT_X.ordinal()] = pad.right_stick_x;
+            axes[Axis.RIGHT_Y.ordinal()] = pad.right_stick_y;
+            held.clear();
+            if (pad.a) held.add(Button.A);
+            if (pad.b) held.add(Button.B);
+            if (pad.x) held.add(Button.X);
+            if (pad.y) held.add(Button.Y);
+            if (pad.dpad_up) held.add(Button.DPAD_UP);
+            if (pad.dpad_down) held.add(Button.DPAD_DOWN);
+            if (pad.dpad_left) held.add(Button.DPAD_LEFT);
+            if (pad.dpad_right) held.add(Button.DPAD_RIGHT);
+            if (pad.left_bumper) held.add(Button.LEFT_BUMPER);
+            if (pad.right_bumper) held.add(Button.RIGHT_BUMPER);
+            if (pad.left_trigger >= TRIGGER_THRESHOLD) held.add(Button.LEFT_TRIGGER);
+            if (pad.right_trigger >= TRIGGER_THRESHOLD) held.add(Button.RIGHT_TRIGGER);
+            if (pad.left_stick_button) held.add(Button.LEFT_STICK);
+            if (pad.right_stick_button) held.add(Button.RIGHT_STICK);
+            wish.read(axes, held);
+            if (!connected) wish.stopped = true;
+        } catch (RuntimeException error) {
+            throw new IllegalStateException("Gamepad 1: " + error.getMessage(), error);
+        }
+    }
 
-        leftBackDrive.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        leftFrontDrive.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        rightBackDrive.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        rightFrontDrive.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+    private String motorLabel(Drivetrain build, Wheel wheel) {
+        try {
+            if (build != Drivetrain.CHAIN_6WD) return wheel.name();
+            return wheel.left ? "LEFT_CHAIN" : "RIGHT_CHAIN";
+        } catch (RuntimeException error) {
+            throw new IllegalArgumentException("Invalid drive motor", error);
+        }
+    }
 
-        // Wait for the game to start (driver presses START)
-        waitForStart();
-        runtime.reset();
+    private void showInit(DriveHardware robot, DriveController drive, DriversWish wish, String warning) {
+        try {
+            telemetry.addData("INIT", connected ? "Centre sticks before START" : "Connect gamepad 1");
+            telemetry.addData("Hardware", "%s | %s", drive.build,
+                    wish.hardware == Button.NONE || INIT_DRIVETRAINS.length == 1 ? "locked" : wish.hardware + " to switch");
+            if (warning != null) telemetry.addData("Switch rejected", warning);
+            telemetry.addData("Profile", "%s %s | %s", wish.practice ? "Practice" : "Main",
+                    wish.layout, wish.profile == Button.NONE ? "locked" : wish.profile + " to switch");
+            telemetry.addData("Controls", "Stop %s | precision %s | %s", wish.stop, wish.precision, wish.defaultTurn);
+            telemetry.addData("Feedback", "%s | %s PIDF", robot.yawSource, OVERRIDE_HUB_PIDF ? "custom" : "hub");
+            if (Double.isFinite(robot.imuYaw)) telemetry.addData("IMU", "%+.2f rad/s (right +)", robot.imuYaw);
+            if (drive.build == Drivetrain.CHAIN_6WD) {
+                telemetry.addData("Chain", "2 rear motors | %.0f mm centre | %.2f:1", TRACTION_DIAMETER_M * 1000,
+                        CHAIN_CENTRE_RATIO);
+            }
+            telemetry.addData("Wheel", "%.2f ticks/rev | %.2f m/s max", drive.build.ticksPerRev,
+                    drive.maxWheelMps * (wish.practice ? PRACTICE_SCALE : 1));
+            telemetry.addData("Track / base", "%.0f / %.0f mm", drive.build.trackM * 1000, WHEELBASE_M * 1000);
+            telemetry.addData("Pivot axle", "%.0f mm from rear | %.2f rad/s max",
+                    (drive.build.pivotForwardM + WHEELBASE_M / 2) * 1000, drive.maxYaw);
+            for (Wheel wheel : drive.build.motors) {
+                telemetry.addData(motorLabel(drive.build, wheel), "%s | %d ticks",
+                        wheel.hardwareName, robot.position[wheel.ordinal()]);
+            }
+            telemetry.update();
+        } catch (RuntimeException error) {
+            throw new IllegalStateException("INIT telemetry failed", error);
+        }
+    }
 
-        // run until the end of the match (driver presses STOP)
-        while (opModeIsActive()) {
+    private void showDrive(DriveHardware robot, DriveController drive, DriversWish wish, double time, double dt) {
+        try {
+            telemetry.addData("Drive", "%s | %.1f s | %.1f ms", connected ? drive.state : "NO GAMEPAD", time, dt * 1000);
+            telemetry.addData("Driver", "%s | %s%s | %.2f drive | %.2f turn", drive.build, wish.layout,
+                    wish.slow ? " slow" : "", wish.drive, wish.turn);
+            telemetry.addData("Pivot", "%s -> %s%s", wish.mode, drive.mode, drive.limited ? " (limited)" : "");
+            telemetry.addData("Speed", "%.2f m/s | %s", drive.measuredForward, robot.yawSource);
+            telemetry.addData("Yaw rad/s", "goal %.2f | cmd %.2f | read %.2f",
+                    drive.targetYaw, drive.commandedYaw, drive.measuredYaw);
+            if (Double.isFinite(robot.imuYaw)) telemetry.addData("Encoder yaw", "%+.2f rad/s", drive.encoderYaw);
+            telemetry.addLine("Motor   target / read / error (ticks/s) | position");
+            for (Wheel wheel : drive.build.motors) {
+                int i = wheel.ordinal();
+                telemetry.addData(motorLabel(drive.build, wheel), "%.0f / %.0f / %+.0f | %d%s", drive.targetTps[i],
+                        robot.measuredTps[i], drive.targetTps[i] - robot.measuredTps[i], robot.position[i],
+                        wheel == drive.coast ? " FLOAT" : "");
+            }
+            telemetry.update();
+        } catch (RuntimeException error) {
+            throw new IllegalStateException("Drive telemetry failed", error);
+        }
+    }
 
-            // Setup a variable for each drive wheel to save power level for telemetry
-            double leftPower;
-            double rightPower;
-
-            // Choose to drive using either Tank Mode, or POV Mode
-            // Comment out the method that's not used.  The default below is POV.
-
-            // POV Mode uses left stick to go forward, and right stick to turn.
-            // - This uses basic math to combine motions and is easier to drive straight.
-            double drive = gamepad1.left_stick_y;
-            double turn  =  -gamepad1.right_stick_x;
-            leftPower    = Range.clip(drive + turn, -1.0, 1.0) ;
-            rightPower   = Range.clip(drive - turn, -1.0, 1.0) ;
-
-            // Tank Mode uses one stick to control each wheel.
-            // - This requires no math, but it is hard to drive forward slowly and keep straight.
-            // leftPower  = -gamepad1.left_stick_y ;
-            // rightPower = -gamepad1.right_stick_y ;
-
-            // Send calculated power to wheels
-            leftBackDrive.setPower(leftPower);
-            leftFrontDrive.setPower(leftPower);
-            rightBackDrive.setPower(rightPower);
-            rightFrontDrive.setPower(rightPower);
-
-            // Show the elapsed game time and wheel power.
-            //telemetry.addData("Status", "Run Time: " + runtime.toString());
-            //telemetry.addData("Motors", "left (%.2f), right (%.2f)", leftPower, rightPower);
-            //telemetry.addData("Position", "left (%.2f), right (%.2f)", leftBackDrive.getCurrentPosition(), rightBackDrive.getCurrentPosition());
-            //telemetry.update();
+    // The try-with-resources block has already stopped the motors. Never retry a failed drive loop.
+    private void showFault(Exception error) {
+        try {
+            RobotLog.ee(LOG_TAG, error, "Drive fault");
+            telemetry.clearAll();
+            telemetry.setMsTransmissionInterval(0);
+            telemetry.addData("DRIVE STOPPED", error.getMessage());
+            telemetry.addLine("Press STOP. Check the robot and re-initialize.");
+            telemetry.update();
+            // Otherwise the SDK can replace the fault message immediately with its idle screen.
+            while (!isStopRequested()) sleep(TELEMETRY_MS);
+        } catch (RuntimeException displayError) {
+            RobotLog.ee(LOG_TAG, displayError, "Cannot display drive fault");
         }
     }
 }

@@ -1,61 +1,65 @@
-## NOTICE
+# FTC Pollen Crusader
 
-This repository contains the public FTC SDK for the BIOBUZZ (2026-2027) competition season.
+The robot runs **`Super_OpMode`** on FTC SDK 12.0.0 for BIOBUZZ (2026–27). The default **`CHAIN_6WD`** build uses **two rear motors and two encoders**. Each motor drives three 90 mm wheels through equal sprockets. The thin traction wheels sit in the middle, with omnis at both ends.
 
-## Welcome!
-This GitHub repository contains the source code that is used to build an Android app to control a *FIRST* Tech Challenge competition robot.  To use this SDK, download/clone the entire project to your local computer.
+[Driver and tuning guide](doc/drive.md) · [Measurements and field tests](TODO.md) · [Original request and updates](doc/drive-prompt.md) · [TeamCode source map](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/readme.md)
 
-## Requirements
-To use this Android Studio project, you will need Android Studio Narwhal 3 Feature Drop or later.
+## First drive
 
-To program your robot in Blocks or OnBot Java, you do not need Android Studio.
+1. Configure the two rear REV HD Hex motors as `CH_Motor_02` (left) and `CH_Motor_03` (right). Plug each encoder into its matching port. The centre and front wheels need no hardware entries.
+2. Open this repository in Android Studio and run **TeamCode** on the Robot Controller. Select **Super_OpMode** in TeleOp on the Driver Station.
+3. Secure the robot with all wheels clear and stay clear of both chains. Press **INIT** with the controls released. Confirm **CHAIN_6WD** and press **Y** for the slower practice profile.
+4. Centre the sticks and press **START**. Gently move one stick at a time in practice. All three wheels on the corresponding side should drive together. Forward travel should give a positive reading for that chain. Press **B** for a drive stop and the Driver Station **STOP** to end the OpMode.
+5. Check the [calibration list](TODO.md) before full-speed testing. Measure the centre axle location, traction tyre spacing and balance. Tune the limits under load.
 
-## Getting Started
-If you are new to robotics or new to the *FIRST* Tech Challenge, then you should consider reviewing the [FTC Blocks Tutorial](https://ftc-docs.firstinspires.org/programming_resources/blocks/Blocks-Tutorial.html) to get familiar with how to use the control system:
+| Motor | Hardware name | SDK direction | Used by |
+| --- | --- | --- | --- |
+| Rear left | `CH_Motor_02` | Reverse | All builds, entire left chain on `CHAIN_6WD` |
+| Rear right | `CH_Motor_03` | Forward | All builds, entire right chain on `CHAIN_6WD` |
+| Front left | `CH_Motor_00` | Reverse | Four powered omnis only |
+| Front right | `CH_Motor_01` | Forward | Four powered omnis only |
 
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[FTC Blocks Online Tutorial](https://ftc-docs.firstinspires.org/programming_resources/blocks/Blocks-Tutorial.html)
+## Gamepad 1
 
-Even if you are an advanced Java programmer, it is helpful to start with the [FTC Blocks tutorial](https://ftc-docs.firstinspires.org/programming_resources/blocks/Blocks-Tutorial.html), and then migrate to the [OnBot Java Tool](https://ftc-docs.firstinspires.org/programming_resources/onbot_java/OnBot-Java-Tutorial.html) or to [Android Studio](https://ftc-docs.firstinspires.org/programming_resources/android_studio_java/Android-Studio-Tutorial.html) afterwards.
+| Control | Main profile | Practice profile |
+| --- | --- | --- |
+| X during INIT | Switch between `CHAIN_6WD` and the old `REAR_GRIP` build | Same |
+| Y during INIT | Switch to practice | Switch to main |
+| Sticks | Left Y drives, right X steers | Left Y and right Y drive each side at up to 35% wheel speed |
+| Stop | B, then release and centre sticks | Same |
+| Precision | Hold A | Hold left stick button |
+| Centre spin | Hold D-pad up | Hold A |
+| Left or right pivot | Hold D-pad left or right | Hold left or right bumper |
+| Front corner request | Hold left or right bumper | Hold D-pad left or right |
+| Rear corner request | Hold left or right trigger | Same |
+| Free arc | Hold D-pad down to override automatic selection | Default |
 
-## Downloading the Project
-If you are an Android Studio programmer, there are several ways to download this repo.  Note that if you use the Blocks or OnBot Java Tool to program your robot, then you do not need to download this repository.
+A pivot button chooses the pivot. Steer with the right stick in main or the difference between the sticks in practice. On **CHAIN_6WD**, a centre spin turns about the midpoint of the **middle axle**. A side or corner request stops that chain so the robot turns about the corresponding middle tyre. Both ends can swing sideways. The two chains cannot hold a front or rear corner independently.
 
-* If you are a git user, you can clone the most current version of the repository:
+Use **X** only when changing physical builds. The old rear grip layout turns about the rear axle. The original four-motor layout stays available by adding `Drivetrain.FOUR_OMNI` to `INIT_DRIVETRAINS` and rebuilding after restoring independent front motors.
 
-<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;git clone https://github.com/FIRST-Tech-Challenge/FtcRobotController.git</p>
+## Editing and testing
 
-* Or, if you prefer, you can use the "Download Zip" button available through the main repository page.  Downloading the project as a .ZIP file will keep the size of the download manageable.
+- [drivers-wish.properties](TeamCode/src/main/assets/drivers-wish.properties) and [drivers-wish.example.properties](TeamCode/src/main/assets/drivers-wish.example.properties) hold the keybinds, axes and layouts. Rebuild and deploy after edits.
+- [DriveConstants.java](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/DriveConstants.java) holds motor names, axle positions, gearbox and chain ratios, rollout scales, gains, speed limits and the selectable builds.
+- [Super_OpMode.java](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Super_OpMode.java) is the live TeleOp. The disabled copy under `code/` is historical and outside the app build.
 
-* You can also download the project folder (as a .zip or .tar.gz archive file) from the Downloads subsection of the [Releases](https://github.com/FIRST-Tech-Challenge/FtcRobotController/releases) page for this repository.
+Run the controller checks on a laptop with JDK 11 or later. To build the APK, use the Android Studio Gradle JDK and installed Android SDK.
 
-* The Releases page also contains prebuilt APKs.
+```sh
+./tools/test-drive.sh
+./gradlew :TeamCode:assembleDebug
+./tools/test-drive.sh --sdk
+```
 
-Once you have downloaded and uncompressed (if needed) your folder, you can use Android Studio to import the folder  ("Import project (Eclipse ADT, Gradle, etc.)").
+The debug APK is written to `TeamCode/build/outputs/apk/debug/TeamCode-debug.apk`. The optional `--sdk` check uses the downloaded FTC libraries and simulated motor ports. Neither test connects to the robot.
 
-## Getting Help
-### User Documentation and Tutorials
-*FIRST* maintains online documentation with information and tutorials on how to use the *FIRST* Tech Challenge software and robot control system.  You can access this documentation using the following link:
+## FTC SDK
 
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[FIRST Tech Challenge Documentation](https://ftc-docs.firstinspires.org/index.html)
+This project includes the public [FIRST Tech Challenge SDK](https://github.com/FIRST-Tech-Challenge/FtcRobotController), [sample OpModes](FtcRobotController/src/main/java/org/firstinspires/ftc/robotcontroller/external/samples) and the [SDK license](LICENSE). See the [FTC documentation](https://ftc-docs.firstinspires.org/) for setup and the [Java API](https://javadoc.io/doc/org.firstinspires.ftc) for reference.
 
-Note that the online documentation is an "evergreen" document that is constantly being updated and edited.  It contains the most current information about the *FIRST* Tech Challenge software and control system.
-
-### Javadoc Reference Material
-The Javadoc reference documentation for the FTC SDK is now available online.  Click on the following link to view the FTC SDK Javadoc documentation as a live website:
-
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[FTC Javadoc Documentation](https://javadoc.io/doc/org.firstinspires.ftc)
-
-### Online User Forum
-For technical questions regarding the Control System or the FTC SDK, please visit the FIRST Tech Challenge Community site:
-
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[FIRST Tech Challenge Community](https://ftc-community.firstinspires.org/)
-
-### Sample OpModes
-This project contains a large selection of Sample OpModes (robot code examples) which can be cut and pasted into your /teamcode folder to be used as-is, or modified to suit your team's needs.
-
-Samples Folder: &nbsp;&nbsp; [/FtcRobotController/src/main/java/org/firstinspires/ftc/robotcontroller/external/samples](FtcRobotController/src/main/java/org/firstinspires/ftc/robotcontroller/external/samples)
-
-The readme.md file located in the [/TeamCode/src/main/java/org/firstinspires/ftc/teamcode](TeamCode/src/main/java/org/firstinspires/ftc/teamcode) folder contains an explanation of the sample naming convention, and instructions on how to copy them to your own project space.
+<details>
+<summary>FTC SDK release notes and version history</summary>
 
 # Release Information
 
@@ -250,8 +254,8 @@ voltage was not updated on driver station if OpMode did not send any telemetry.
 ### Bug Fixes
 
 * Fix an internal bug where if the RUN_TO_POSITION run mode was specified before a target position, recovery would require a power cycle. A side effect of this fix is that a stack trace identifying the location of the error is always produced in the log. Fixes issue [1345](https://github.com/FIRST-Tech-Challenge/FtcRobotController/issues/1345).
-* Throws a helpful exception if region of interest is set to null when building a PredominantColorProcessor. Also sets the default RoI to the full frame. Addresses issue [1076](FIRST-Tech-Challenge/FtcRobotController#1076)
-* Throws a helpful exception if user tries to construct an ImageRegion with malformed boundaries.  Addresses issue [1078](FIRST-Tech-Challenge/FtcRobotController#1078)
+* Throws a helpful exception if region of interest is set to null when building a PredominantColorProcessor. Also sets the default RoI to the full frame. Addresses issue [1076](https://github.com/FIRST-Tech-Challenge/FtcRobotController/issues/1076)
+* Throws a helpful exception if user tries to construct an ImageRegion with malformed boundaries.  Addresses issue [1078](https://github.com/FIRST-Tech-Challenge/FtcRobotController/issues/1078)
 
 ## Version 10.1.1 (20241102-092223)
 
@@ -626,8 +630,8 @@ This is a bug fix only release to address the following four issues.
   * The exception text in the popup window is both zoomable and scrollable just like a webpage.
   * Pressing the "OK" button in the popup window will return to the main screen of the Driver Station and allow an OpMode to be run again immediately, without the need to perform a "Restart Robot"
 * Adds new Java sample to demonstrate using a hardware class to abstract robot actuators, and share them across multiple OpModes.
-  * Sample OpMode is [ConceptExternalHardwareClass.java](FtcRobotController/src/main/java/org/firstinspires/ftc/robotcontroller/external/samples/ConceptExternalHardwareClass.java)
-  * Abstracted hardware class is [RobotHardware.java](FtcRobotController/src/main/java/org/firstinspires/ftc/robotcontroller/external/samples/RobotHardware.java)
+  * Sample OpMode is [ConceptExternalHardwareClass.java](FtcRobotController/src/main/java/org/firstinspires/ftc/robotcontroller/external/samples/externalhardware/ConceptExternalHardwareClass.java)
+  * Abstracted hardware class is [RobotHardware.java](FtcRobotController/src/main/java/org/firstinspires/ftc/robotcontroller/external/samples/externalhardware/RobotHardware.java)
 * Updates RobotAutoDriveByGyro_Linear Java sample to use REV Control/Expansion hub IMU.
 * Updates Vuforia samples to reference PowerPlay assets and have correct names and field locations of image targets.
 * Updates TensorFlow samples to reference PowerPlay assets.
@@ -1782,3 +1786,5 @@ Changes include:
  * The API for the Legacy Module and Core Device Interface Module have been updated.
    - Support for encoders with the Legacy Module is now working.
  * The hardware loop has been updated for better performance.
+
+</details>
