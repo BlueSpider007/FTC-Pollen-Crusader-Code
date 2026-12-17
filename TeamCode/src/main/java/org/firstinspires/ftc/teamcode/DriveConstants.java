@@ -68,9 +68,12 @@ final class DriveConstants {
 
     // Loaded chassis excluding the drive motors, then the installed motors as one group.
     // Origin is the centre of the contact rectangle on the floor. Positive forward, right, up.
-    // TODO weigh the loaded robot and measure its balance point. Only the rear bias is known.
+    // The complete robot balances between the rear and middle axles. Use their
+    // midpoint until measured. Set to Double.NaN to use the component masses for X.
+    static final double LOADED_CG_FORWARD_M = (CENTRE_AXLE_FORWARD_M - WHEELBASE_M / 2) / 2;
+    // TODO weigh the loaded robot and confirm CG height and lateral offset.
     static final double CHASSIS_KG = 10.0;
-    static final double CHASSIS_CG_FORWARD_M = -0.025;
+    static final double CHASSIS_CG_FORWARD_M = -0.066; // estimate excluding the two rear motors
     static final double CHASSIS_CG_RIGHT_M = 0.0;
     static final double CHASSIS_CG_HEIGHT_M = 0.155;
     static final double EACH_MOTOR_KG = 0.405;      // estimate for the two-stage assembly, verify on a scale
@@ -94,11 +97,15 @@ final class DriveConstants {
     // SOFTWARE_PIDF only. Each chain has independent gains and controller state.
     // Speeds are fractions of FREE_TICKS_PER_SEC. Start with short Slow tests.
     //                                                               P     I/s  D(s)  F
-    static final VelocityGains SOFTWARE_LEFT_PIDF  = new VelocityGains(0.55, 2.5, 0.0, 1.0);
-    static final VelocityGains SOFTWARE_RIGHT_PIDF = new VelocityGains(0.55, 2.5, 0.0, 1.0);
+    static final VelocityGains SOFTWARE_LEFT_PIDF  = new VelocityGains(0.90, 5.0, 0.0, 1.0);
+    static final VelocityGains SOFTWARE_RIGHT_PIDF = new VelocityGains(0.90, 5.0, 0.0, 1.0);
     static final double SOFTWARE_I_LIMIT = 0.18;     // maximum integral contribution to power
+    static final double SOFTWARE_I_ZONE = 0.09;      // integrate within this fraction of free speed
     static final double SOFTWARE_D_FILTER_S = 0.045; // low-pass filter for measured acceleration
     static final double SOFTWARE_MATCH_TOLERANCE_MPS = 0.015; // ignore small differences at full power
+    // Extra power during a speed change only. Tune on the loaded drivetrain.
+    static final double SOFTWARE_ACCEL_FF_S = 0.38;
+    static final double SOFTWARE_BRAKE_FF_S = 0.30;
 
     static final class VelocityGains {
         final double p, i, d, f;
@@ -132,15 +139,18 @@ final class DriveConstants {
     static final double MAX_CORRECTION_FRACTION = 0.35;
 
     // High uses the full motor range. Turning, braking and chain protection still apply.
-    static final double MAX_YAW_RAD_S = 5.0;
+    static final double MAX_YAW_RAD_S = 6.0;
     static final double MAX_ROLLER_MPS = 0.85;     // allowed lateral motion at a passive roller
-    static final double MAX_ACCEL_MPS2 = 2.8;
-    static final double MAX_BRAKE_MPS2 = 4.0;
-    // TODO tune on the chain drive. Ease into load at launch and after each reversal.
-    static final double CHAIN_TAKEUP_MPS = 0.10;
-    static final double CHAIN_TAKEUP_ACCEL_MPS2 = 1.5;
-    static final double CHAIN_REVERSAL_RATIO = 3.0; // brake when still moving this much faster the other way
-    static final double MAX_LATERAL_MPS2 = 2.2;
+    // Per-side rates. Forward and backward chassis acceleration also depend on loaded balance.
+    static final double MAX_ACCEL_MPS2 = 7.5;
+    static final double MAX_BRAKE_MPS2 = 10.0;
+    // Take up slack briefly, then use the full rate. Verify with both chains under load.
+    static final double CHAIN_TAKEUP_MPS = 0.070;
+    static final double CHAIN_TAKEUP_ACCEL_MPS2 = 3.5;
+    static final double CHAIN_REVERSAL_RATIO = 3.0;
+    static final double CHAIN_REVERSAL_MAX_MPS = 0.30; // fastest opposing speed before re-engagement
+    static final double BRAKE_PROGRESS_RATIO = 0.50;  // restart the stall timer after this much slowing
+    static final double MAX_LATERAL_MPS2 = 3.5;
     static final double GRAVITY_MPS2 = 9.81;
     static final double TIP_MARGIN = 0.55;          // usable fraction of static tip estimate
 
@@ -161,7 +171,7 @@ final class DriveConstants {
 
     // Stick shaping and automatic pivot selection. Key assignments live in drivers-wish.properties.
     static final double STICK_DEADBAND = 0.06;
-    static final double STICK_CUBIC_BLEND = 0.35;
+    static final double STICK_CUBIC_BLEND = 0.20;
     static final double TRIGGER_THRESHOLD = 0.50;
     static final double PRECISION_SCALE = 0.36;
     static final double AUTO_MIN_TURN = 0.08;
@@ -173,19 +183,20 @@ final class DriveConstants {
     // Initial tuning estimates. Check actual swept space on the floor before close manoeuvres.
     static final double CRAB_MAX_ANGLE_RAD = Math.toRadians(45); // sweep either side of zero
     static final double CRAB_HALF_STROKE_M = 0.090; // desired fore/aft excursion of the axle midpoint
-    static final double CRAB_CYCLE_S = 2.20;        // high gear, no steering
-    static final double CRAB_START_S = 0.24;       // bring the cycle up to speed
-    static final double CRAB_ZERO_RATE_RAD_S = Math.toRadians(90); // right stick at full throw
+    static final double CRAB_CYCLE_S = 1.70;        // high gear, no steering
+    static final double CRAB_START_S = 0.12;       // bring the cycle up to speed
+    static final double CRAB_ZERO_RATE_RAD_S = Math.toRadians(120); // right stick at full throw
     static final double CRAB_YAW_FRACTION = 0.85;  // reserve the rest for feedback
     static final double CRAB_ZERO_FRACTION = 0.65; // maximum steering share while arcing
     static final double CRAB_HEADING_KP = 3.8;     // rad/s per radian of heading error
     static final double CRAB_HEADING_KD = 0.25;    // damping on yaw rate error
-    static final double CRAB_YAW_LEAD_S = 0.080;  // anticipate the speed change near each turn
+    static final double CRAB_YAW_LEAD_S = 0.070;  // anticipate the speed change near each turn
+    static final double CRAB_SWEEP_LAG_RAD = Math.toRadians(9); // slow the arc if heading lags the sweep
     static final double CRAB_STEERING_LAG_RAD = Math.toRadians(20); // slow steering if it falls behind
     static final double CRAB_DRIFT_KP = 1.9;       // m/s per metre of fore/aft tracking error
 
     // Loop, watchdog and display
-    static final int LOOP_MS = 15;
+    static final int LOOP_MS = 10;
     static final int TELEMETRY_MS = 100;
     static final double MAX_RAMP_DT_S = 0.050;     // avoid a large step after a delayed sample
     static final double LOOP_GAP_S = 0.25;
@@ -218,7 +229,9 @@ final class DriveConstants {
                 ticksPerMetre[Wheel.BACK_RIGHT.ordinal()] = ticksPerRev / (Math.PI * diameterM * rightScale);
                 double motorsKg = 2 * EACH_MOTOR_KG;
                 double mass = CHASSIS_KG + motorsKg;
-                cgForwardM = (CHASSIS_KG * CHASSIS_CG_FORWARD_M + motorsKg * REAR_MOTORS_CG_FORWARD_M) / mass;
+                cgForwardM = Double.isNaN(LOADED_CG_FORWARD_M)
+                        ? (CHASSIS_KG * CHASSIS_CG_FORWARD_M + motorsKg * REAR_MOTORS_CG_FORWARD_M) / mass
+                        : LOADED_CG_FORWARD_M;
                 cgRightM = (CHASSIS_KG * CHASSIS_CG_RIGHT_M + motorsKg * MOTORS_CG_RIGHT_M) / mass;
                 cgHeightM = (CHASSIS_KG * CHASSIS_CG_HEIGHT_M + motorsKg * MOTORS_CG_HEIGHT_M) / mass;
             } catch (RuntimeException error) {
@@ -236,7 +249,9 @@ final class DriveConstants {
             if (build == Drivetrain.CHAIN_6WD) {
                 if (!(Math.abs(CENTRE_AXLE_FORWARD_M) < WHEELBASE_M / 2
                         && CHAIN_TAKEUP_MPS > 0 && CHAIN_TAKEUP_ACCEL_MPS2 > 0
-                        && CHAIN_REVERSAL_RATIO >= 1 && Double.isFinite(CHAIN_REVERSAL_RATIO))) {
+                        && CHAIN_REVERSAL_RATIO >= 1 && Double.isFinite(CHAIN_REVERSAL_RATIO)
+                        && CHAIN_REVERSAL_MAX_MPS >= CHAIN_TAKEUP_MPS && Double.isFinite(CHAIN_REVERSAL_MAX_MPS)
+                        && BRAKE_PROGRESS_RATIO > 0 && BRAKE_PROGRESS_RATIO < 1)) {
                     throw new IllegalArgumentException("Check centre axle location and chain acceleration");
                 }
                 // Each linked wheel must cover the same distance per rear shaft turn.
@@ -262,6 +277,7 @@ final class DriveConstants {
             }
             if (!(MAX_YAW_RAD_S > 0 && MAX_ROLLER_MPS > 0
                     && MAX_ACCEL_MPS2 > 0 && MAX_BRAKE_MPS2 > 0 && MAX_LATERAL_MPS2 > 0
+                    && Double.isFinite(MAX_ACCEL_MPS2 + MAX_BRAKE_MPS2 + MAX_LATERAL_MPS2)
                     && LOOP_MS > 0 && LOOP_MS <= MAX_RAMP_DT_S * 1000 && MAX_RAMP_DT_S <= LOOP_GAP_S
                     && TELEMETRY_MS > 0 && FAULT_MIN_TICKS > 0 && FAULT_TIME_S > 0
                     && FAULT_MIN_RATIO > 0 && FAULT_MIN_RATIO < 1)) {
@@ -280,8 +296,11 @@ final class DriveConstants {
             }
             if (velocityMode == VelocityMode.SOFTWARE_PIDF
                     && !(SOFTWARE_I_LIMIT >= 0 && SOFTWARE_I_LIMIT <= 1
+                    && SOFTWARE_I_ZONE > 0 && SOFTWARE_I_ZONE <= 1
                     && SOFTWARE_D_FILTER_S > 0 && Double.isFinite(SOFTWARE_D_FILTER_S)
-                    && SOFTWARE_MATCH_TOLERANCE_MPS >= 0 && Double.isFinite(SOFTWARE_MATCH_TOLERANCE_MPS))) {
+                    && SOFTWARE_MATCH_TOLERANCE_MPS >= 0 && Double.isFinite(SOFTWARE_MATCH_TOLERANCE_MPS)
+                    && SOFTWARE_ACCEL_FF_S >= 0 && SOFTWARE_BRAKE_FF_S >= 0
+                    && Double.isFinite(SOFTWARE_ACCEL_FF_S + SOFTWARE_BRAKE_FF_S))) {
                 throw new IllegalArgumentException("Check software velocity limits and filter");
             }
             if (!(CRAB_MAX_ANGLE_RAD > 0 && CRAB_MAX_ANGLE_RAD < Math.PI / 2
@@ -290,6 +309,7 @@ final class DriveConstants {
                     && CRAB_ZERO_FRACTION > 0 && CRAB_ZERO_FRACTION < 1
                     && CRAB_HEADING_KP > 0 && CRAB_HEADING_KD >= 0 && CRAB_DRIFT_KP >= 0
                     && CRAB_YAW_LEAD_S >= 0 && CRAB_YAW_LEAD_S < CRAB_CYCLE_S / 4
+                    && CRAB_SWEEP_LAG_RAD > 0 && CRAB_SWEEP_LAG_RAD < Math.PI / 2
                     && CRAB_STEERING_LAG_RAD > 0 && CRAB_STEERING_LAG_RAD < Math.PI / 2)) {
                 throw new IllegalArgumentException("Check crab arc geometry, timing and gains");
             }

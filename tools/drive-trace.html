@@ -207,12 +207,13 @@ function parse(text) {
 // Synthetic example for trying the controls without a robot or log file.
 function example() {
   const csv = [header];
+  const sweepRate = 2*Math.PI/1.70;
   let left = 0, right = 0, angle = 0;
   for (let i=0; i<=500; i++) {
-    const t=i/50, crab=t>=5, phase=(t-5)*2*Math.PI/2.2;
+    const t=i/50, crab=t>=5, phase=(t-5)*sweepRate;
     const goal=crab?45*Math.sin(phase):0;
     const speed=crab?360*Math.sin(phase):Math.min(980,Math.max(0,(t-.4)*2600),Math.max(0,(3-t)*2750));
-    const yaw=crab?2.24*Math.cos(phase):(t>=3.3 && t<4.4?1.75:0);
+    const yaw=crab?(Math.PI/4)*sweepRate*Math.cos(phase):(t>=3.3 && t<4.4?1.75:0);
     const l=speed+206*yaw, r=speed-206*yaw;
     left+=(.98*l-left)*.26; right+=(.945*r-right)*.21;
     angle+=(goal-angle)*.25;

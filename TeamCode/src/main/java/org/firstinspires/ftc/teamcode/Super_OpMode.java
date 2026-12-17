@@ -183,6 +183,8 @@ public class Super_OpMode extends LinearOpMode {
             telemetry.addData("Wheel", "%.2f ticks/rev | %.2f m/s nominal in %s", drive.build.ticksPerRev,
                     drive.nominalWheelMps * wish.gear.scale, wish.gear);
             telemetry.addData("Track / base", "%.0f / %.0f mm", drive.build.trackM * 1000, WHEELBASE_M * 1000);
+            telemetry.addData("Loaded CG (mm)", "fwd %+.0f | right %+.0f | height %.0f",
+                    drive.build.cgForwardM * 1000, drive.build.cgRightM * 1000, drive.build.cgHeightM * 1000);
             telemetry.addData("Pivot axle", "%.0f mm from rear | %.2f rad/s max",
                     (drive.build.pivotForwardM + WHEELBASE_M / 2) * 1000, drive.maxYaw);
             for (Wheel wheel : WHEELS) {
@@ -222,6 +224,10 @@ public class Super_OpMode extends LinearOpMode {
                         Math.toDegrees(drive.crab.error));
             } else {
                 telemetry.addData("Pivot", "%s -> %s", wish.mode, drive.mode);
+                if (drive.arcYawLimit > 0) {
+                    telemetry.addData("Arc", "yaw limit %.2f rad/s | axle lateral %.2f m/s² est.",
+                            drive.arcYawLimit, Math.abs(drive.measuredForward * drive.measuredYaw));
+                }
             }
             telemetry.addData("Speed", "%.2f m/s | %s | %s", drive.measuredForward, robot.yawSource, drive.velocityMode);
             if (drive.velocityMode == VelocityMode.SOFTWARE_PIDF) {

@@ -20,7 +20,7 @@ final class DriveController {
     final double nominalWheelMps, maxYaw;
     State state = State.CENTRE_STICKS;
     Mode mode = Mode.AUTO;
-    double measuredForward, measuredYaw, encoderYaw, targetYaw, commandedYaw;
+    double measuredForward, measuredYaw, encoderYaw, targetYaw, commandedYaw, arcYawLimit;
     final CrabDrive crab = new CrabDrive();
     boolean limited;
 
@@ -28,7 +28,10 @@ final class DriveController {
     private final double[] faultTicks = new double[WHEELS.length];
     private final double[] measuredMps = new double[WHEELS.length];
     private final double[] reversalSeconds = new double[WHEELS.length];
-    private final double longitudinalLimit, lateralLimit;
+    private final double[] brakingFromMps = new double[WHEELS.length];
+    private final double forwardAccelLimit, backwardAccelLimit, lateralLimit;
+    private double leftFeedforward, rightFeedforward;
+    private double matchTrimMps; // positive reduces the right goal, negative reduces the left
     private boolean armed;
     private double left, right, filteredYaw, integral, settledSeconds;
 
@@ -37,7 +40,7 @@ final class DriveController {
             DriveConstants.validate(build, velocityMode);
             this.build = build;
             this.velocityMode = velocityMode;
-            // Reference for stick scaling. Full straight software throttle can exceed it.
+            // Reference for stick scaling. Full software throttle can exceed it.
             double speed = Double.POSITIVE_INFINITY;
             for (Wheel wheel : WHEELS) {
                 if (velocityMode == VelocityMode.SOFTWARE_PIDF) {
@@ -50,7 +53,9 @@ final class DriveController {
             // The roller furthest from the traction axle has the highest sideways speed.
             maxYaw = Math.min(MAX_YAW_RAD_S, Math.min(MAX_ROLLER_MPS / build.rollerArmM, 2 * speed / build.trackM));
             double tipScale = GRAVITY_MPS2 * TIP_MARGIN / build.cgHeightM;
-            longitudinalLimit = tipScale * (WHEELBASE_M / 2 - Math.abs(build.cgForwardM));
+            // Forward acceleration loads the rear axle. Braking from forward loads the front.
+            forwardAccelLimit = tipScale * (WHEELBASE_M / 2 + build.cgForwardM);
+            backwardAccelLimit = tipScale * (WHEELBASE_M / 2 - build.cgForwardM);
             lateralLimit = Math.min(MAX_LATERAL_MPS2, tipScale * (build.trackM / 2 - Math.abs(build.cgRightM)));
         } catch (RuntimeException error) {
             throw new IllegalArgumentException("Drive setup: " + error.getMessage(), error);
@@ -103,21 +108,28 @@ final class DriveController {
         try {
             int l = Wheel.BACK_LEFT.ordinal(), r = Wheel.BACK_RIGHT.ordinal();
             double goalL = targetTps[l], goalR = targetTps[r];
-            if (left * right > 0) {
+            double trim = 0;
+            // During a reversal the previous direction can look like a huge speed
+            // deficit. Wait for both encoders to confirm the new direction.
+            if (left * right > 0 && measuredMps[l] * left > 0 && measuredMps[r] * right > 0) {
                 double sign = Math.signum(left);
                 boolean fullL = software[l].power == sign, fullR = software[r].power == sign;
                 double lossL = sign * (left - measuredMps[l]);
                 double lossR = sign * (right - measuredMps[r]);
-                // If both are at full power, only trim for a meaningful mismatch.
-                // Never reverse a motor, change a pivot or trim a stationary chain.
+                // A late encoder sample during acceleration can look like a huge
+                // shortfall. Grow the trim by at most one wheel acceleration step.
+                double step = MAX_ACCEL_MPS2 * Math.min(dt, MAX_RAMP_DT_S);
                 if (fullL && lossL > 0 && (!fullR || lossL > lossR + SOFTWARE_MATCH_TOLERANCE_MPS)) {
-                    goalR = sign * Math.max(0, Math.abs(right) - lossL) * build.ticksPerMetre[r];
+                    trim = Math.min(lossL, Math.max(0, matchTrimMps) + step);
+                    goalR = sign * Math.max(0, Math.abs(right) - trim) * build.ticksPerMetre[r];
                 } else if (fullR && lossR > 0 && (!fullL || lossR > lossL + SOFTWARE_MATCH_TOLERANCE_MPS)) {
-                    goalL = sign * Math.max(0, Math.abs(left) - lossR) * build.ticksPerMetre[l];
+                    trim = -Math.min(lossR, Math.max(0, -matchTrimMps) + step);
+                    goalL = sign * Math.max(0, Math.abs(left) + trim) * build.ticksPerMetre[l];
                 }
             }
-            software[l].update(goalL, measuredTps[l], dt);
-            software[r].update(goalR, measuredTps[r], dt);
+            matchTrimMps = trim;
+            software[l].update(targetTps[l], goalL, measuredTps[l], leftFeedforward, dt);
+            software[r].update(targetTps[r], goalR, measuredTps[r], rightFeedforward, dt);
             limited |= software[l].saturated || software[r].saturated || goalL != targetTps[l] || goalR != targetTps[r];
         } catch (RuntimeException error) {
             throw new IllegalStateException("Motor velocity control failed", error);
@@ -191,33 +203,53 @@ final class DriveController {
             if (Math.abs(measuredForward) * yawLimit > lateralLimit) {
                 yawLimit = lateralLimit / Math.abs(measuredForward);
             }
-            double feasible = fit(forward, yaw, speed, yawLimit);
+            boolean tankPivot = tank && mode == Mode.ARC && Math.abs(wish.drive) == Math.abs(wish.turn);
+            boolean rolling = mode == Mode.ARC && !tankPivot;
+            if (rolling) {
+                // Map the whole steering stick onto the available turn rate at speed.
+                // A lateral acceleration constraint should not scale down throttle.
+                yawLimit = rollingYawLimit(forward, yawLimit);
+                if (!tank) yaw = wish.turn * yawLimit;
+            }
+            arcYawLimit = mode == Mode.ARC ? yawLimit : 0;
+            double feasible = rolling ? 1 : fit(forward, yaw, speed, yawLimit);
             forward *= feasible;
             if (pivotChanged || Math.signum(targetYaw) != Math.signum(yaw)
                     || Math.abs(targetYaw - yaw * feasible) > YAW_CHANGE_RAD_S) {
                 integral = settledSeconds = 0;
             }
-            targetYaw = yaw * feasible;
+            targetYaw = Math.max(-yawLimit, Math.min(yawLimit, yaw * feasible));
             double corrected = targetYaw + yawCorrection(forward, dt);
-            if (mode.pivot) {
+            double outputScale = 1;
+            limited = feasible < 1;
+            if (rolling) {
+                // Reserve just enough wheel speed for steering. At full stick the
+                // outside chain stays at full speed while the inside chain slows.
+                limited |= Math.abs(corrected) > yawLimit;
+                corrected = Math.max(-yawLimit, Math.min(yawLimit, corrected));
+                double headroom = Math.max(0, speed - Math.abs(corrected) * halfTrack);
+                limited |= Math.abs(forward) > headroom;
+                forward = Math.copySign(Math.min(Math.abs(forward), headroom), forward);
+            } else if (mode.pivot) {
                 forward = corrected * pivotRight;
-            } else if (mode == Mode.ARC && tank && Math.abs(wish.drive) == Math.abs(wish.turn)) {
+            } else if (tankPivot) {
                 // A centred tank stick must stay stopped even when the yaw loop adds effort.
                 forward = corrected * Math.signum(wish.drive * wish.turn) * halfTrack;
             }
-            double outputScale = fit(forward, corrected, speed, yawLimit);
-            limited = feasible < 1 || outputScale < 1;
+            if (!rolling) outputScale = fit(forward, corrected, speed, yawLimit);
+            limited |= outputScale < 1;
             double differential = corrected * halfTrack;
             double nextLeft = (forward + differential) * outputScale;
             double nextRight = (forward - differential) * outputScale;
-            if (velocityMode == VelocityMode.SOFTWARE_PIDF && mode == Mode.ARC
-                    && wish.gear == Gear.HIGH && !wish.precisionHeld && Math.abs(wish.drive) == 1 && wish.turn == 0) {
-                // At full straight stick keep asking for one acceleration step beyond
+            if (velocityMode == VelocityMode.SOFTWARE_PIDF && rolling
+                    && wish.gear == Gear.HIGH && !wish.precisionHeld && Math.abs(wish.drive) == 1) {
+                // At full throttle keep asking for one acceleration step beyond
                 // the slower side's measured speed, even on a faster-than-rated run.
                 // Add the same amount to both sides to preserve the yaw correction.
                 double leadL = wish.drive * (measuredMps[Wheel.BACK_LEFT.ordinal()] - nextLeft);
                 double leadR = wish.drive * (measuredMps[Wheel.BACK_RIGHT.ordinal()] - nextRight);
-                double step = Math.min(longitudinalLimit, MAX_ACCEL_MPS2) * Math.min(dt, MAX_RAMP_DT_S);
+                double limit = wish.drive > 0 ? forwardAccelLimit : backwardAccelLimit;
+                double step = Math.min(limit, MAX_ACCEL_MPS2) * Math.min(dt, MAX_RAMP_DT_S);
                 double extra = wish.drive * Math.max(0, Math.min(leadL, leadR) + step);
                 nextLeft += extra;
                 nextRight += extra;
@@ -245,7 +277,19 @@ final class DriveController {
         }
     }
 
-    /** Uniformly scale both sides to preserve curvature. Centripetal demand scales quadratically. */
+    private double rollingYawLimit(double forward, double limit) {
+        try {
+            // Bound speed at the loaded CG for either turn direction. The final
+            // ramp checks the exact combination of forward speed and yaw again.
+            double cgSpeed = Math.hypot(Math.abs(forward) + limit * Math.abs(build.cgRightM),
+                    limit * (build.cgForwardM - build.pivotForwardM));
+            return cgSpeed * limit > lateralLimit ? lateralLimit / cgSpeed : limit;
+        } catch (RuntimeException error) {
+            throw new IllegalStateException("Rolling turn limit failed", error);
+        }
+    }
+
+    /** Uniform scaling preserves the pivot point or the shape of the crab arc. */
     private double fit(double forward, double yaw, double speed, double yawLimit) {
         try {
             double peak = Math.abs(forward) + Math.abs(yaw) * build.trackM / 2;
@@ -286,14 +330,19 @@ final class DriveController {
         }
     }
 
-    // Limit only the chain taking up slack. A stationary inside wheel must not slow the
-    // outside wheel for the entire pivot. Stops and faults bypass this ramp.
-    private double takeupFraction(double current, double target, double dt) {
+    // Choose the rate independently for each side so one braking motor cannot
+    // force the other to use its brake rate. A stationary pivot side has no cost.
+    private double wheelFraction(double current, double target, double dt) {
         try {
-            if (Math.abs(current) >= CHAIN_TAKEUP_MPS || Math.abs(target) <= Math.abs(current)) return 1;
-            return Math.min(1, CHAIN_TAKEUP_ACCEL_MPS2 * dt / Math.abs(target - current));
+            if (current == target) return 1;
+            boolean braking = Math.abs(target) < Math.abs(current);
+            double rate = braking ? MAX_BRAKE_MPS2 : MAX_ACCEL_MPS2;
+            if (build == Drivetrain.CHAIN_6WD && !braking && Math.abs(current) < CHAIN_TAKEUP_MPS) {
+                rate = Math.min(rate, CHAIN_TAKEUP_ACCEL_MPS2);
+            }
+            return Math.min(1, rate * dt / Math.abs(target - current));
         } catch (RuntimeException error) {
-            throw new IllegalStateException("Chain acceleration limit failed", error);
+            throw new IllegalStateException("Wheel acceleration limit failed", error);
         }
     }
 
@@ -302,9 +351,15 @@ final class DriveController {
     private boolean waitForChain(Wheel wheel, double current, double next, double dt) {
         try {
             int i = wheel.ordinal();
-            double threshold = Math.max(CHAIN_TAKEUP_MPS, CHAIN_REVERSAL_RATIO * Math.abs(next));
-            boolean waiting = current == 0 && measuredMps[i] * next < 0 && Math.abs(measuredMps[i]) > threshold;
-            reversalSeconds[i] = waiting ? reversalSeconds[i] + dt : 0;
+            double threshold = Math.min(CHAIN_REVERSAL_MAX_MPS,
+                    Math.max(CHAIN_TAKEUP_MPS, CHAIN_REVERSAL_RATIO * Math.abs(next)));
+            double speed = Math.abs(measuredMps[i]);
+            boolean waiting = current == 0 && measuredMps[i] * next < 0 && speed > threshold;
+            if (!waiting || speed <= brakingFromMps[i] * BRAKE_PROGRESS_RATIO) {
+                reversalSeconds[i] = 0;
+            }
+            if (waiting && reversalSeconds[i] == 0) brakingFromMps[i] = speed;
+            if (waiting) reversalSeconds[i] += dt;
             if (reversalSeconds[i] >= FAULT_TIME_S) {
                 throw new IllegalStateException(wheel + " did not slow before reversal");
             }
@@ -314,47 +369,78 @@ final class DriveController {
         }
     }
 
-    // Interpolate both sides by the same fraction. This keeps pivots centred through acceleration.
+    // Add signed acceleration feedforward only while ramping. Fade it out as
+    // the requested speed approaches, including small stick movements.
+    private double rampPower(Wheel wheel, double previous, double ramped, double requested, double elapsed) {
+        try {
+            double change = ramped - previous;
+            double remaining = requested - ramped;
+            if (change * remaining <= 0 || ramped == 0) return 0;
+            double gain = Math.abs(ramped) > Math.abs(previous) ? SOFTWARE_ACCEL_FF_S : SOFTWARE_BRAKE_FF_S;
+            if (build == Drivetrain.CHAIN_6WD && Math.abs(previous) < CHAIN_TAKEUP_MPS) return 0;
+            double room = Math.abs(remaining);
+            if (Math.abs(ramped) < Math.abs(previous)) {
+                room += Math.max(0, Math.signum(ramped) * (measuredMps[wheel.ordinal()] - requested));
+            }
+            double extra = Math.min(room, gain * Math.abs(change) / elapsed);
+            return Math.copySign(extra, change) * build.ticksPerMetre[wheel.ordinal()] / FREE_TICKS_PER_SEC;
+        } catch (RuntimeException error) {
+            throw new IllegalStateException("Acceleration feedforward failed", error);
+        }
+    }
+
+    // Brake a stopped or reversing side immediately. Interpolate moving sides
+    // together, preserving their ratio on the way into a pivot.
     private void ramp(double nextLeft, double nextRight, double yawLimit, double dt) {
         try {
-            if (build == Drivetrain.CHAIN_6WD) {
-                boolean holdLeft = waitForChain(Wheel.BACK_LEFT, left, nextLeft, dt);
-                boolean holdRight = waitForChain(Wheel.BACK_RIGHT, right, nextRight, dt);
-                if (holdLeft || holdRight) {
-                    // The moving side must also respect the turn limit with its partner stopped.
-                    double cap = yawLimit * build.trackM;
-                    nextLeft = holdLeft ? 0 : Math.copySign(Math.min(cap, Math.abs(nextLeft)), nextLeft);
-                    nextRight = holdRight ? 0 : Math.copySign(Math.min(cap, Math.abs(nextRight)), nextRight);
-                    limited = true;
-                }
+            boolean chain = build == Drivetrain.CHAIN_6WD;
+            boolean holdLeft = left * nextLeft < 0 || (chain && waitForChain(Wheel.BACK_LEFT, left, nextLeft, dt));
+            boolean holdRight = right * nextRight < 0 || (chain && waitForChain(Wheel.BACK_RIGHT, right, nextRight, dt));
+            // On a hard straight reversal, prevent the first chain to slow from
+            // pulling the chassis around while the other chain is still braking.
+            if ((holdLeft || holdRight) && mode == Mode.ARC && targetYaw == 0 && nextLeft * nextRight > 0
+                    && Math.min(Math.abs(nextLeft), Math.abs(nextRight)) >= CHAIN_REVERSAL_MAX_MPS) {
+                holdLeft = holdRight = true;
             }
-            boolean braking = Math.abs(nextLeft) <= Math.abs(left) && Math.abs(nextRight) <= Math.abs(right);
-            double acceleration = Math.min(longitudinalLimit, braking ? MAX_BRAKE_MPS2 : MAX_ACCEL_MPS2);
-            double change = Math.max(Math.abs(nextLeft - left), Math.abs(nextRight - right));
+            if (holdLeft || holdRight || nextLeft == 0 || nextRight == 0) {
+                // With one side stopped, the wheel speed difference is the entire turn.
+                double cap = yawLimit * build.trackM;
+                nextLeft = holdLeft ? 0 : Math.copySign(Math.min(cap, Math.abs(nextLeft)), nextLeft);
+                nextRight = holdRight ? 0 : Math.copySign(Math.min(cap, Math.abs(nextRight)), nextRight);
+                left = nextLeft == 0 ? 0 : Math.copySign(Math.min(cap, Math.abs(left)), left);
+                right = nextRight == 0 ? 0 : Math.copySign(Math.min(cap, Math.abs(right)), right);
+                limited |= holdLeft || holdRight;
+            }
+            double oldLeft = left, oldRight = right;
             double elapsed = Math.min(dt, MAX_RAMP_DT_S);
-            double step = acceleration * elapsed;
-            double fraction = change > step ? step / change : 1;
-            double stopLeft = 1, stopRight = 1;
-            if (build == Drivetrain.CHAIN_6WD) {
-                fraction = Math.min(fraction, takeupFraction(left, nextLeft, elapsed));
-                fraction = Math.min(fraction, takeupFraction(right, nextRight, elapsed));
-                // Land exactly on zero for one command before loading the other chain run.
-                if (left * nextLeft < 0) stopLeft = left / (left - nextLeft);
-                if (right * nextRight < 0) stopRight = right / (right - nextRight);
-                fraction = Math.min(fraction, Math.min(stopLeft, stopRight));
+            double fraction = Math.min(wheelFraction(left, nextLeft, elapsed), wheelFraction(right, nextRight, elapsed));
+            // A pure spin changes wheel speeds without accelerating the axle midpoint.
+            double deltaForward = ((nextLeft - left) + (nextRight - right)) / 2;
+            if (deltaForward != 0) {
+                double maxChange = (deltaForward > 0 ? forwardAccelLimit : backwardAccelLimit) * elapsed;
+                if (velocityMode == VelocityMode.SOFTWARE_PIDF) {
+                    // The motors can run ahead of the plan under acceleration feedforward.
+                    // Catch up to measured speed before applying the next acceleration step.
+                    double ahead = Math.signum(deltaForward) * (measuredForward - (left + right) / 2);
+                    maxChange += Math.max(0, ahead);
+                }
+                fraction = Math.min(fraction, maxChange / Math.abs(deltaForward));
             }
             if (fraction < 1) {
                 limited = true;
-                left = fraction == stopLeft ? 0 : left + (nextLeft - left) * fraction;
-                right = fraction == stopRight ? 0 : right + (nextRight - right) * fraction;
+                left += (nextLeft - left) * fraction;
+                right += (nextRight - right) * fraction;
             } else {
                 left = nextLeft;
                 right = nextRight;
             }
             // A ramp between valid endpoints or a held chain can exceed the lateral limit.
             double trim = lateralScale((left + right) / 2, (left - right) / build.trackM);
+            limited |= trim < 1;
             left *= trim;
             right *= trim;
+            leftFeedforward = rampPower(Wheel.BACK_LEFT, oldLeft, left, nextLeft, elapsed);
+            rightFeedforward = rampPower(Wheel.BACK_RIGHT, oldRight, right, nextRight, elapsed);
             commandedYaw = (left - right) / build.trackM;
             for (Wheel wheel : WHEELS) {
                 double tps = (wheel.left ? left : right) * build.ticksPerMetre[wheel.ordinal()];
@@ -371,7 +457,8 @@ final class DriveController {
             state = reason;
             mode = Mode.AUTO;
             limited = false;
-            left = right = targetYaw = commandedYaw = integral = settledSeconds = 0;
+            left = right = targetYaw = commandedYaw = arcYawLimit = integral = settledSeconds = 0;
+            leftFeedforward = rightFeedforward = matchTrimMps = 0;
             filteredYaw = measuredYaw;
             Arrays.fill(targetTps, 0);
             if (velocityMode == VelocityMode.SOFTWARE_PIDF) {
@@ -380,6 +467,7 @@ final class DriveController {
             Arrays.fill(faultSeconds, 0);
             Arrays.fill(faultTicks, 0);
             Arrays.fill(reversalSeconds, 0);
+            Arrays.fill(brakingFromMps, 0);
         } catch (RuntimeException error) {
             throw new IllegalStateException("Could not reset drive controller", error);
         }

@@ -7,9 +7,9 @@ Start at [the project README](../../../../../../../../README.md) for the hardwar
 | [Super_OpMode.java](Super_OpMode.java) | Registered TeleOp, gamepad snapshot, INIT selection, timing and Driver Station telemetry |
 | [DriveConstants.java](DriveConstants.java) | Motor ports, gearbox and chain ratios, axle geometry, per-side rollout, mass, gains and limits |
 | [DriversWish.java](DriversWish.java) | Validates the controls file, shapes axes, handles gear shifts and resolves held buttons |
-| [DriveController.java](DriveController.java) | Resolves pivots, limits speed through transitions and chain reversals, corrects yaw and checks encoder feedback |
-| [CrabDrive.java](CrabDrive.java) | Plans alternating forward and reverse arcs, tracks the heading and steers the zero angle |
-| [VelocityPidf.java](VelocityPidf.java) | Converts a single motor’s speed error into signed power with feedforward, bounded integration and filtered derivative |
+| [DriveController.java](DriveController.java) | Maintains speed in rolling turns, resolves pivots, ramps for loaded balance, brakes before reversals and checks encoder feedback |
+| [CrabDrive.java](CrabDrive.java) | Plans alternating forward and reverse arcs, slows the sweep when heading lags and steers the zero angle |
+| [VelocityPidf.java](VelocityPidf.java) | Converts a single motor’s speed error into signed power with speed and acceleration feedforward, bounded integration near target and filtered derivative |
 | [DriveTrace.java](DriveTrace.java) | Logs optional encoder, yaw, heading, velocity mode, software power and integral samples |
 | [DriveHardware.java](DriveHardware.java) | Maps active motors, reads encoders and optional IMU, applies velocity or power and stops on exit |
 
@@ -17,7 +17,7 @@ Edit [drivers-wish.properties](../../../../../assets/drivers-wish.properties) to
 
 Both drivetrains use the two rear motors, `BACK_LEFT` and `BACK_RIGHT`. Each has two nominal 4:1 cartridges for a combined reduction of about 13.098:1. During INIT, X switches between `CHAIN_6WD` (default) and `REAR_GRIP`. After START, X shifts down and Y shifts up. On the chain drive, hold LT to turn about the middle axle midpoint or LB and RB individually to pivot about the corresponding middle tyre.
 
-The selected `VELOCITY_MODE` is `SOFTWARE_PIDF`. Java reads `getVelocity()` and writes `setPower()` in `RUN_WITHOUT_ENCODER`. See [motor tuning](../../../../../../../../CALIBRATION.md#motor-velocity-pidf) for the separate Java and hub gains. Full straight High can exceed `nominalWheelMps` when both chains keep up. `DriveController.motorGoalTps()` gives the final reference after adjustment for a saturated chain.
+The selected `VELOCITY_MODE` is `SOFTWARE_PIDF`. Java reads `getVelocity()` and writes `setPower()` in `RUN_WITHOUT_ENCODER`. See [motor tuning](../../../../../../../../CALIBRATION.md#motor-velocity-pidf) for the separate Java and hub gains. Full throttle in High can exceed `nominalWheelMps` on straights and rolling arcs when both chains keep up. `DriveController.motorGoalTps()` gives the final reference after adjustment for a saturated chain.
 
 Hold L3 to walk sideways with left X. Left Y adds forward or reverse travel. Right X rotates the reference during that press. The `CRAB_*` settings in `DriveConstants.java` tune assisted crab mode.
 

@@ -9,12 +9,21 @@ import static org.firstinspires.ftc.teamcode.DriveConstants.*;
 public final class VelocityChecks {
     private static final double DT = LOOP_MS / 1000.0;
     private static final int LEFT = Wheel.BACK_LEFT.ordinal(), RIGHT = Wheel.BACK_RIGHT.ordinal();
+    // Keep the simulated motor tests repeatable during feedforward-only calibration.
+    private static final VelocityGains TEST_GAINS = new VelocityGains(0.90, 5.0, 0, 1);
 
     public static void main(String[] args) throws IOException {
         try {
             if (!VelocityChecks.class.desiredAssertionStatus()) throw new IllegalStateException("Use java -ea");
             terms();
-            for (int sign : new int[]{1, -1}) loadedMotor(sign);
+            for (int sign : new int[]{1, -1}) {
+                loadedMotor(sign);
+                rampFeedforward(sign);
+                rollingTurns(sign, 0.90, 0.90, 0.160, 0);
+                rollingTurns(sign, 0.73, 0.88, 0.160, 0);
+                rollingTurns(sign, 0.825, 0.975, 0.045, 5);
+                reversal(sign);
+            }
             for (Drivetrain build : Drivetrain.values()) {
                 drive(build);
                 stall(build);
@@ -25,7 +34,7 @@ public final class VelocityChecks {
                     for (double turn : new double[]{0, -0.12, 0.12}) steering(build, sign, turn, 0.85, 0.91);
                 }
             }
-            System.out.println("Software PIDF, full-power steering, loaded motors, reversals, stops and logs passed.");
+            System.out.println("Software PIDF, high-speed turns, load mismatch, reversals, stops and logs passed.");
         } catch (RuntimeException | AssertionError error) {
             throw new AssertionError("Velocity controller check failed", error);
         }
@@ -35,24 +44,30 @@ public final class VelocityChecks {
         try {
             VelocityPidf loop = new VelocityPidf(new VelocityGains(0.5, 1, 0.01, 1));
             double free = FREE_TICKS_PER_SEC;
-            loop.update(0.4 * free, 0.2 * free, DT);
-            assert Math.abs(loop.power - (0.4 + 0.5 * 0.2 + 0.2 * DT)) < 1e-8;
-            loop.update(0.5 * free, 0.2 * free, DT);
-            assert Math.abs(loop.power - (0.5 + 0.5 * 0.3 + 0.5 * DT)) < 1e-8 : "D reacted to target";
-            loop.update(0.5 * free, 0.3 * free, DT);
-            double d = 0.01 * 0.1 / (SOFTWARE_D_FILTER_S + DT);
-            assert Math.abs(loop.power - (0.5 + 0.5 * 0.2 + 0.7 * DT - d)) < 1e-8;
-            loop.update(0, free, DT);
+            double e = Math.min(0.02, SOFTWARE_I_ZONE / 4);
+            double first = 0.2 + 2 * e, second = first + e;
+            loop.update(first * free, first * free, 0.2 * free, 0, DT);
+            assert Math.abs(loop.power - (first + e + 2 * e * DT)) < 1e-8;
+            loop.update(second * free, second * free, 0.2 * free, 0, DT);
+            assert Math.abs(loop.power - (second + 1.5 * e + 5 * e * DT)) < 1e-8 : "D reacted to target";
+            loop.update(second * free, second * free, (0.2 + e) * free, 0, DT);
+            double d = 0.01 * e / (SOFTWARE_D_FILTER_S + DT);
+            assert Math.abs(loop.power - (second + e + 7 * e * DT - d)) < 1e-8;
+            loop.update(second * free, second * free, (second + 1.1) * free, 0, DT);
+            assert loop.integral == 0 : "Large error crossed zero while unwinding";
+            loop.update(0, 0, free, 0, DT);
             assert loop.power == 0 && loop.integral == 0 && !loop.saturated;
-            for (int i = 0; i < 100; i++) loop.update(free, 0, DT);
+            loop.update(0.3 * free, 0.3 * free, (0.3 - SOFTWARE_I_ZONE - e) * free, 0.04, DT);
+            assert loop.integral == 0 && Math.abs(loop.power - (0.34 + 0.5 * (SOFTWARE_I_ZONE + e))) < 1e-8;
+            for (int i = 0; i < 100; i++) loop.update(free, free, 0, 0, DT);
             assert loop.power == 1 && loop.saturated && loop.integral == 0 : "Windup at full power";
-            loop.update(0.05 * free, 0.95 * free, DT);
+            loop.update(0.05 * free, 0.05 * free, 0.95 * free, 0, DT);
             assert loop.power == 0 : "Overspeed must not reverse the chain";
-            loop.update(-0.2 * free, -0.2 * free, DT);
+            loop.update(-0.2 * free, -0.2 * free, -0.2 * free, 0, DT);
             assert Math.abs(loop.power + 0.2) < 1e-8 : "Stale PID state after reversal";
             for (double bad : new double[]{0, -DT, Double.NaN, LOOP_GAP_S + DT}) {
                 try {
-                    loop.update(100, 0, bad);
+                    loop.update(100, 100, 0, 0, bad);
                     throw new AssertionError("Invalid sample accepted");
                 } catch (IllegalStateException expected) {
                     assert loop.power == 0 && loop.integral == 0;
@@ -69,16 +84,15 @@ public final class VelocityChecks {
         }
     }
 
-    // Use fixed example gains here so teams can still run the checks during an F-only trial.
     private static void loadedMotor(int sign) {
         try {
-            VelocityPidf loop = new VelocityPidf(new VelocityGains(0.55, 2.5, 0, 1));
+            VelocityPidf loop = new VelocityPidf(TEST_GAINS);
             double actual = 0;
             for (double fraction : new double[]{0.4, 1.0, 0.3}) {
                 double target = sign * fraction * FREE_TICKS_PER_SEC;
                 for (int step = 0; step < 5 / DT; step++) {
                     double dt = DT * (step % 2 == 0 ? 0.75 : 1.25);
-                    loop.update(target, actual, dt);
+                    loop.update(target, target, actual, 0, dt);
                     assert loop.power * sign >= 0 && Math.abs(loop.power) <= 1;
                     assert Math.abs(loop.integral) <= SOFTWARE_I_LIMIT;
                     actual += (loop.power * 0.82 * FREE_TICKS_PER_SEC - actual) * dt / (0.070 + dt);
@@ -94,6 +108,133 @@ public final class VelocityChecks {
         }
     }
 
+    // Isolate both ramp terms from PID and full-power matching. The simulated
+    // encoders follow the plan exactly one sample later.
+    private static void rampFeedforward(int sign) throws IOException {
+        try {
+            DriveController drive = new DriveController(Drivetrain.CHAIN_6WD, VelocityMode.SOFTWARE_PIDF);
+            DriversWish wish = DriveChecks.fixture(DriversWish.Layout.ARCADE);
+            double[] read = new double[WHEELS.length];
+            for (int i = 0; i < drive.software.length; i++) {
+                drive.software[i] = new VelocityPidf(new VelocityGains(0, 0, 0, 1));
+            }
+            drive.update(wish, read, 0, Double.NaN, DT);
+            wish.drive = 0.8 * sign;
+            boolean boosted = false, reduced = false;
+            for (boolean braking : new boolean[]{false, true}) {
+                wish.precisionHeld = braking;
+                for (int step = 0; step < 2 / DT; step++) {
+                    drive.update(wish, read, 0, Double.NaN, DT);
+                    for (int i = 0; i < read.length; i++) {
+                        double extra = sign * (drive.software[i].power - drive.targetTps[i] / FREE_TICKS_PER_SEC);
+                        if (Math.abs(read[i]) < CHAIN_TAKEUP_MPS * drive.build.ticksPerMetre[i]
+                                || drive.targetTps[i] == read[i]) {
+                            assert Math.abs(extra) < 1e-8 : "Ramp power during take-up or steady travel";
+                        }
+                        assert braking ? extra <= 1e-8 : extra >= -1e-8;
+                        boosted |= extra > 1e-8;
+                        reduced |= extra < -1e-8;
+                        read[i] = drive.targetTps[i];
+                    }
+                }
+            }
+            assert boosted == (SOFTWARE_ACCEL_FF_S > 0) : "Acceleration feedforward";
+            assert reduced == (SOFTWARE_BRAKE_FF_S > 0) : "Braking feedforward";
+        } catch (RuntimeException | AssertionError error) {
+            throw new AssertionError("Ramp feedforward direction " + sign, error);
+        }
+    }
+
+    // Accelerate in High, turn both ways without lifting, then return to straight.
+    // Only motor power drives this simulation. Feed back rounded encoder readings.
+    private static void rollingTurns(int sign, double leftMax, double rightMax,
+                                     double lag, int delayedSamples) throws IOException {
+        try {
+            Drivetrain build = Drivetrain.CHAIN_6WD;
+            DriversWish wish = DriveChecks.fixture(DriversWish.Layout.ARCADE);
+            DriveController drive = new DriveController(build, VelocityMode.SOFTWARE_PIDF);
+            double[][] samples = new double[delayedSamples + 1][WHEELS.length];
+            int index = 0;
+            double[] speed = new double[WHEELS.length];
+            for (int i = 0; i < drive.software.length; i++) drive.software[i] = new VelocityPidf(TEST_GAINS);
+            drive.update(wish, samples[index], 0, Double.NaN, DT);
+            wish.drive = sign;
+            double straight = Math.min(leftMax, rightMax) * drive.nominalWheelMps;
+            double response = 1 - Math.exp(-DT / lag);
+            for (int turn : new int[]{0, 1, -1, 0}) {
+                wish.turn = turn;
+                int outside = turn * sign > 0 ? LEFT : RIGHT;
+                for (int step = 0; step < 4 / DT; step++) {
+                    double[] read = samples[index];
+                    index = (index + 1) % samples.length;
+                    drive.update(wish, read, Double.NaN, Double.NaN, DT);
+                    assert drive.mode == DriversWish.Mode.ARC;
+                    if (turn != 0 && step * DT > 0.20) {
+                        assert turn * drive.measuredYaw > 0 : "Steering did not change direction promptly";
+                    }
+                    if (step * DT > 3) {
+                        assert sign * drive.measuredForward > 0.80 * straight : "Excess speed loss";
+                        assert Math.abs(drive.measuredYaw - drive.targetYaw) < 0.08 : "Turn rate lost under load";
+                        if (turn == 0) {
+                            assert Math.abs(sign * drive.measuredForward - straight) < 0.01;
+                        } else {
+                            assert turn * drive.measuredYaw > 1 : "Kept speed by ignoring steering";
+                            assert sign * drive.software[outside].power > 0.97 : "Outside chain backed off";
+                            assert Math.abs(drive.targetYaw) <= drive.arcYawLimit;
+                        }
+                    }
+                    for (Wheel wheel : WHEELS) {
+                        int i = wheel.ordinal();
+                        double full = (wheel.left ? leftMax : rightMax) * drive.nominalWheelMps;
+                        speed[i] += (full * drive.software[i].power - speed[i]) * response;
+                        read[i] = Math.round(speed[i] * build.ticksPerMetre[i]);
+                    }
+                }
+            }
+            wish.drive = 0;
+            drive.update(wish, samples[index], 0, Double.NaN, DT);
+            for (VelocityPidf loop : drive.software) assert loop.power == 0 && loop.integral == 0;
+        } catch (RuntimeException | AssertionError error) {
+            throw new AssertionError("High-speed steering " + sign + " loads " + leftMax + "/" + rightMax, error);
+        }
+    }
+
+    private static void reversal(int sign) throws IOException {
+        try {
+            Drivetrain build = Drivetrain.CHAIN_6WD;
+            DriversWish wish = DriveChecks.fixture(DriversWish.Layout.ARCADE);
+            DriveController drive = new DriveController(build, VelocityMode.SOFTWARE_PIDF);
+            double[] read = new double[WHEELS.length];
+            drive.update(wish, read, 0, Double.NaN, DT);
+            wish.drive = sign;
+            for (int i = 0; i < 2 / DT; i++) {
+                drive.update(wish, read, 0, Double.NaN, DT);
+                for (int j = 0; j < read.length; j++) {
+                    double mps = Math.min(0.9 * drive.nominalWheelMps, sign * drive.targetTps[j] / build.ticksPerMetre[j]);
+                    read[j] = sign * mps * build.ticksPerMetre[j];
+                }
+            }
+            assert sign * drive.measuredForward > 0.8 * drive.nominalWheelMps;
+            wish.drive = -sign;
+            // First update must brake. One chain slows sooner, the other needs
+            // longer than FAULT_TIME_S in total but continues to make progress.
+            int interval = (int) (0.75 * FAULT_TIME_S / DT);
+            for (int step = 0; step < 2 * interval; step++) {
+                if (step == 1) read[LEFT] = 0;
+                if (step == interval) read[RIGHT] *= BRAKE_PROGRESS_RATIO * 0.95;
+                drive.update(wish, read, 0, Double.NaN, DT);
+                for (VelocityPidf loop : drive.software) {
+                    assert loop.power == 0 && loop.goalTps == 0 && loop.integral == 0 : "Late or uneven braking";
+                }
+            }
+            read[RIGHT] = sign * 0.9 * CHAIN_REVERSAL_MAX_MPS * build.ticksPerMetre[RIGHT];
+            drive.update(wish, read, 0, Double.NaN, DT);
+            for (VelocityPidf loop : drive.software) assert sign * loop.power < 0 : "Reversal did not resume";
+        } catch (RuntimeException | AssertionError error) {
+            throw new AssertionError("Full-speed chain reversal " + sign, error);
+        }
+    }
+
     // At full throttle two equally loaded chains can both use 100%. With unequal
     // loads, preserve the requested turn even if neither can reach free speed.
     private static void steering(Drivetrain build, int sign, double turn,
@@ -104,7 +245,7 @@ public final class VelocityChecks {
             double[] read = new double[WHEELS.length], speed = new double[WHEELS.length];
             boolean matched = leftFraction == rightFraction;
             for (int i = 0; i < drive.software.length; i++) {
-                drive.software[i] = new VelocityPidf(new VelocityGains(0.55, 2.5, 0, 1));
+                drive.software[i] = new VelocityPidf(TEST_GAINS);
             }
             drive.update(wish, read, 0, Double.NaN, DT);
             wish.drive = sign;

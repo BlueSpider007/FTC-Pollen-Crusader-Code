@@ -88,6 +88,10 @@ final class CrabDrive {
             double gear = Math.sqrt(wish.speedScale());
             double stroke = CRAB_HALF_STROKE_M * strength * gear;
             double rate = Math.min(2 * Math.PI * gear / CRAB_CYCLE_S, availableYaw / sweep);
+            // Slow travel and yaw together only when the nose trails the sweep.
+            // After a peak the same heading error can help the next half-pass.
+            double lagging = direction * Math.signum(Math.cos(phase)) * error;
+            if (lagging > CRAB_SWEEP_LAG_RAD) rate *= CRAB_SWEEP_LAG_RAD / lagging;
             runTime = Math.min(CRAB_START_S, runTime + dt);
             rate *= runTime / CRAB_START_S;
             phase += rate * dt;

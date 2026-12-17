@@ -2,7 +2,7 @@
 
 Use this guide with **Super_OpMode**, gamepad 1 and **CHAIN_6WD**. Start at the top after a rebuild. If the robot already drives reliably, go to the section for the change you made.
 
-[Bench checks](#bench-checks) · [Dimensions and rollout](#dimensions-and-rollout) · [Balance](#balance-and-stability) · [Recording data](#recording-a-run) · [Motor modes](#motor-velocity-pidf) · [Software PIDF](#software-velocity-pidf) · [Hub PIDF](#hub-velocity-pidf) · [Yaw PID](#yaw-rate-pid) · [Limits](#limits-and-driver-feel) · [Crab walk](#crab-walk-and-clearance) · [Faults](#timing-faults-and-final-checks) · [Test log](#test-log)
+[Bench checks](#bench-checks) · [Dimensions and rollout](#dimensions-and-rollout) · [Balance](#balance-and-stability) · [Recording data](#recording-a-run) · [Motor modes](#motor-velocity-pidf) · [Software PIDF](#software-velocity-pidf) · [Hub PIDF](#hub-velocity-pidf) · [Yaw PID](#yaw-rate-pid) · [Limits](#limits-and-driver-feel) · [Launches and fast turns](#launches-stops-and-fast-turns) · [Crab walk](#crab-walk-and-clearance) · [Faults](#timing-faults-and-final-checks) · [Test log](#test-log)
 
 **First session** — Check the motor directions, count five turns of each middle wheel, measure track and rollout, then drive straight and turn in Slow. Check `SOFTWARE_PIDF` and `RUN_WITHOUT_ENCODER` in INIT. Start in Slow with A. Both encoders must respond before tuning.
 
@@ -28,7 +28,7 @@ Use metres, kilograms, seconds and radians in the Java file unless the name spec
 | Wheels | 90 mm narrow traction in the middle and 90 mm omnis at both ends | Check tyre part numbers, load on the middle tyres and free roller movement. Measure travel under load. |
 | Hub | Logo up, USB edge left, `USE_IMU = true`, `IMU_NAME = "imu"` | Verify that “ports left” is the USB edge and test the sign in INIT. |
 | Frame | 288 mm calculated wheelbase, 318 mm **estimated** track, middle axle **assumed** halfway | Measure the three axle centres and actual tyre spacing with the robot assembled. |
-| Mass and balance | Rear bias reported. All masses, precise distances and heights are estimates. | Weigh the match-ready machine and check the least stable mechanism position. |
+| Mass and balance | The loaded centre lies between rear and middle axles. The midpoint, 72 mm aft of mid-frame, is an estimate. | Weigh the match-ready machine and check the least stable mechanism position. |
 | Gains and limits | Initial settings for field tests | Record both sets of active motor gains, speed error, stopping distance and swept space on your tiles. |
 
 **Settings you normally leave alone**
@@ -103,12 +103,14 @@ If refitting the older **REAR_GRIP** build, measure its rear contact spacing wit
 
 The origin is on the floor, halfway between the front and rear axles and midway across the track. Forward, right and up are positive. Use the robot as it competes, including battery, mechanisms and payload.
 
-- **Whole-robot method** — Weigh the complete machine and put the result in `CHASSIS_KG`. Enter its measured centre in `CHASSIS_CG_FORWARD_M`, `CHASSIS_CG_RIGHT_M` and `CHASSIS_CG_HEIGHT_M`. Set `EACH_MOTOR_KG = 0` so the motors are counted once.
-- **Separate motor method** — Use chassis values excluding both motor assemblies. Weigh one complete motor and gearbox for `EACH_MOTOR_KG`. Measure the combined motor centre using `REAR_MOTORS_CG_FORWARD_M`, `MOTORS_CG_RIGHT_M` and `MOTORS_CG_HEIGHT_M`. The current 10 kg chassis, 405 g per assembly, and all centre coordinates are placeholders. The program combines them by mass.
+**Check Loaded CG at INIT.** `LOADED_CG_FORWARD_M` takes priority over the mass calculation along the frame. Until measured, use halfway between the rear axle (−144 mm) and middle axle (0 mm). The default display should read about −72 mm forward, 0 mm right and 147 mm high. Replace −0.072 m with the measured signed value. The height is particularly important with a mechanism raised.
+
+- **Whole-robot method** — Enter measured forward position in `LOADED_CG_FORWARD_M`, whole mass in `CHASSIS_KG` and the remaining coordinates in `CHASSIS_CG_RIGHT_M` and `CHASSIS_CG_HEIGHT_M`. Set `EACH_MOTOR_KG = 0` so the motors are counted once.
+- **Separate motor method** — Use chassis values excluding both motor assemblies. Weigh one complete motor and gearbox for `EACH_MOTOR_KG`. Measure the combined motor centre using `REAR_MOTORS_CG_FORWARD_M`, `MOTORS_CG_RIGHT_M` and `MOTORS_CG_HEIGHT_M`. The current 10 kg chassis, 405 g per assembly, and all centre coordinates are placeholders. The program combines these by mass. To compute the forward position the same way, set `LOADED_CG_FORWARD_M = Double.NaN` and enter the chassis-only `CHASSIS_CG_FORWARD_M`.
 - **Floor position** — Measure wheel or axle loads on level, equal-height supports. For each coordinate use `sum(load × signed position) / sum(load)`. Include the centre wheels even if their forward position is zero. Repeat with mechanisms extended.
 - **Height** — Level wheel loads alone cannot determine it. Use CAD or a component mass list and `sum(mass × centre height) / total mass`. Check the highest plausible configuration. Avoid balancing a powered robot on edge.
 
-`TIP_MARGIN = 0.55` scales an approximate static limit using `GRAVITY_MPS2 = 9.81`. The model assumes all end wheels can support the machine. A dropped centre axle or rocking chassis changes the support points. Keep conservative speed and acceleration limits and stop testing if any wheel lifts unexpectedly.
+`TIP_MARGIN = 0.55` scales an approximate static limit using `GRAVITY_MPS2 = 9.81`. Forward acceleration uses the distance from the loaded centre to the rear axle. Reverse acceleration uses the distance to the front axle. At the estimated height this gives about 2.65 and 7.94 m/s² respectively before per-side limits. These are command estimates. Measured acceleration can differ. The model assumes all end wheels can support the machine. A dropped centre axle or rocking chassis changes the support points. Keep conservative speed and acceleration limits and stop testing if any wheel lifts unexpectedly.
 
 ## Recording a run
 
@@ -124,6 +126,7 @@ Use an open, level area of the same tiles, with a second person watching the Dri
 | Power | In software mode, signed L/R power commands. **FULL** means the side has reached +1 or −1. |
 | Yaw rad/s | Goal is the feasible request. Cmd is the chassis plan after yaw feedback and ramping, before full-power compensation. Read is the measured yaw rate. |
 | Speed / Encoder yaw | Forward speed, feedback source and velocity mode. With IMU active, compare the separate encoder rate to the IMU. |
+| Arc while steering normally | Current yaw limit in rad/s and approximate lateral acceleration at the axle, `abs(measured forward speed × measured yaw)`. The planner also accounts for the offset of the loaded centre. |
 | Crab / Arc / Heading deg | Side input, steered zero, cycle phase, estimated fore/aft excursion when available, moving heading goal, reading and wrapped error. |
 
 The display updates about every 100 ms. Use a short recording for steady readings. For fast transients, enable the optional CSV trace below. Avoid tuning from one sample.
@@ -182,34 +185,38 @@ The following values are **starting estimates**. Java uses one [VelocityPidf](Te
 
 ```java
 static final VelocityMode VELOCITY_MODE = VelocityMode.SOFTWARE_PIDF;
-static final VelocityGains SOFTWARE_LEFT_PIDF  = new VelocityGains(0.55, 2.5, 0.0, 1.0);
-static final VelocityGains SOFTWARE_RIGHT_PIDF = new VelocityGains(0.55, 2.5, 0.0, 1.0);
+static final VelocityGains SOFTWARE_LEFT_PIDF  = new VelocityGains(0.90, 5.0, 0.0, 1.0);
+static final VelocityGains SOFTWARE_RIGHT_PIDF = new VelocityGains(0.90, 5.0, 0.0, 1.0);
 ```
 
 ```text
 target = final motor goal in ticks/s ÷ FREE_TICKS_PER_SEC
 speed  = measured motor ticks/s ÷ FREE_TICKS_PER_SEC
 error  = target − speed
-feedforward = clamp(F × target, −1, +1)
+plan   = ramped chassis request for this motor ÷ FREE_TICKS_PER_SEC
+bias   = clamp(F × (plan − target), −I limit, +I limit)
+feedforward = clamp(F × target + bias + ramp power, −1, +1)
 power  = feedforward + P × error + integral contribution − D × filtered acceleration
 ```
 
 `FREE_TICKS_PER_SEC` is 2,800 for these motors. P and F act on fractions of that speed. I is per second and D is in seconds. The controller applies power from 0 to +1 for forward and −1 to 0 for reverse. Overspeed can reduce power to zero. A zero target clears the loop and invokes the motor's brake setting. A direction change resets the integral and derivative history.
 
-1. **Isolate the speed loop.** Save `YAW_KP`, `YAW_KI` and `YAW_KD`, then temporarily set all three to zero. Hold D-pad down, centre right X and drive straight in short passes with room for drift. Begin in Slow with A. Check both measured speeds follow the requested signs. Use loaded tiles for tuning. Keep the chain, acceleration and stop protections active.
+The plan and motor goal agree except when the other motor is at full power and behind. The bias keeps a small change in that goal from creating a second jump in feedforward. Its limit is the available integral range, zero when I is disabled. Ramp power adds a signed [acceleration feedforward term](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/introduction/introduction-to-feedforward.html) while speed changes. It tapers off near the request and stays off during chain take-up.
+
+1. **Isolate the speed loop.** Save `YAW_KP`, `YAW_KI`, `YAW_KD`, `SOFTWARE_ACCEL_FF_S` and `SOFTWARE_BRAKE_FF_S`, then temporarily set all five to zero. Hold D-pad down, centre right X and drive straight in short passes with room for drift. Begin in Slow with A. Check both measured speeds follow the requested signs. Use loaded tiles for tuning. Keep the chain, acceleration and stop protections active.
 2. **Measure F on each side.** For a feedforward-only trial, use `new VelocityGains(0, 0, 0, 1)` on both sides. Use the same steady, moderate input in each direction and select the settled part of each trace. Avoid creeping, slipping, shifting, ramping and **FULL** samples. Estimate `F = abs(mean power) × 2800 / abs(mean measured ticks/s)`. For 0.350 power and 900 ticks/s, F ≈ 1.089. With only F active this also equals `old F × abs(goal / measured)`. Repeat at several attainable speeds, take a representative value per side, then retest. Check the mechanics if one result is very different.
 3. **Add P for quick recovery.** Keep I and D at zero. Try P = 0.20, then steps of 0.05. Compare a repeatable Slow + A to Slow transition and back. Increase P while recovery improves. Back off to the last smooth setting if speed alternates above and below target or the chain buzzes. Never stall a wheel to create load.
-4. **Add I for a persistent error.** If the speed is attainable and still settles off target, try increments of 0.25 per second. Inspect **Left I** and **Right I** in the power plot. The loop limits stored effort to the smaller of `SOFTWARE_I_LIMIT = 0.18` and the absolute normalized target. It stops building extra effort into a saturated output. Reduce I for a delayed surge, a long downshift overshoot or slow hunting. Check F and drag if I stays pinned.
+4. **Add I for a persistent error.** If the speed is attainable and still settles off target, try increments of 0.25 per second. Inspect **Left I** and **Right I** in the power plot. The loop limits stored effort to the smaller of `SOFTWARE_I_LIMIT = 0.18` and the absolute normalized target. The loop builds correction only within `SOFTWARE_I_ZONE = 0.09` of free speed (252 ticks/s). Larger errors can unwind stored effort. Saturated outputs cannot accumulate more effort in the saturated direction. If error stays outside this band, check the F estimate, P and available torque first. Reduce I for a delayed surge, a long downshift overshoot or slow hunting. Check F and drag if I stays pinned.
 5. **Try D only if needed.** D starts at zero. If a repeatable overshoot remains, try 0.001 s steps. D uses filtered measured acceleration so a target change alone produces no derivative spike. A longer `SOFTWARE_D_FILTER_S` than 0.045 s smooths noisy measurements and adds delay. Remove D if it adds chatter or fails to improve the trace.
-6. **Restore yaw feedback.** Verify Slow, Medium, both directions, release, B, a downshift and a reversal after stopping. Once these work, compare a clear straight run and gentle arcs in High. Record actual speed, full-power samples, yaw error and stopping distance on fresh and partly discharged batteries. Keep the settings with repeatable tracking and stopping. To revert, restore the saved mode and gains, rebuild and verify INIT.
+6. **Restore yaw feedback** and tune the [launch and brake terms](#launches-stops-and-fast-turns) separately. Verify Slow, Medium, both directions, release, B, a downshift and a reversal after stopping. Once these work, compare a clear straight run and gentle arcs in High. Record actual speed, full-power samples, yaw error and stopping distance on fresh and partly discharged batteries. Keep the settings with repeatable tracking and stopping. To revert, restore the saved mode and gains, rebuild and verify INIT.
 
 ### Reading full power
 
-The **Gear** row shows the nominal reference. Under software PIDF, full straight High can exceed that reference in either direction. Release A, centre steering and fully deflect the drive stick outside crab and pivot modes. If both chains can keep up, their targets advance one acceleration step beyond the slower side’s measured speed while preserving the yaw correction. The [control loop description](doc/drive.md#motor-and-frame-data) explains the calculation. Hub modes use the nominal targets.
+The **Gear** row shows the nominal reference. Under software PIDF, full straight High can exceed that reference in either direction. Release A and fully deflect the drive stick outside crab and pivot modes. The extra range also applies to the pair of targets in a rolling turn. If both chains can keep up, their targets advance one acceleration step beyond the slower side’s measured speed while preserving the yaw correction. The [control loop description](doc/drive.md#motor-and-frame-data) explains the calculation. Hub modes use the nominal targets.
 
 The motor can reach **FULL** while its measured speed is still below the goal. Increasing P or I cannot supply more than 100% output. Compare the two controllers using **measured** speed and steering on the same course. Neither mode guarantees extra top speed under load.
 
-When both sides are driving in the same direction and one side at full power falls behind, the software loop can lower the other side's goal by the shortfall in m/s. This preserves the requested difference in speed for a turn. When both sides are at full power, `SOFTWARE_MATCH_TOLERANCE_MPS = 0.015` ignores small differences between their shortfalls. Check encoder noise and straight-line drift before changing this tolerance. The adjustment cannot reverse a wheel. It leaves centre spins and stationary-side pivots alone.
+Once both encoders confirm motion in the requested common direction, if one side at full power falls behind, the software loop can lower the other side's goal by the shortfall in m/s. The reduction grows by at most `MAX_ACCEL_MPS2 × elapsed time` per sample so a late encoder reading cannot cause a large sudden speed cut. This helps preserve the requested speed difference for a turn. When both sides are at full power, `SOFTWARE_MATCH_TOLERANCE_MPS = 0.015` ignores small differences between their shortfalls. Check encoder noise and straight-line drift before changing this tolerance. The adjustment cannot reverse a wheel. It leaves centre spins and stationary-side pivots alone.
 
 For example, in a **simulation** the left side could reach only 2,380 ticks/s and the right could reach 2,548. With a straight High request the left stayed at 1.000 power and the right settled near 0.934. Both measured about 2,380 ticks/s. The left goal stayed at 2,800 and the right goal followed the attainable speed. Your readings will depend on load and battery. If the machine drifts with equal measured speed, check tyre rollout, grip and chain engagement.
 
@@ -240,14 +247,25 @@ Keep the gains fixed while adjusting limits. Start with reduced limits and incre
 | Settings | Test and decision |
 | --- | --- |
 | `FREE_TICKS_PER_SEC = 2800` from the motor data | High uses this reference for stick scaling. Measure sustained forward and reverse speed, yaw and the longest stop under load. Keep the rated motor data unchanged while tuning speed response. |
-| `MAX_ACCEL_MPS2 = 2.8`, `MAX_BRAKE_MPS2 = 4.0` | Test launch, shifting and slowing under command. Reduce for wheel spin, chain shock or lifting. Neutral, B and faults bypass the ramp. Measure the real stopping distance separately. |
-| `CHAIN_TAKEUP_MPS = 0.10`, `CHAIN_TAKEUP_ACCEL_MPS2 = 1.5` | Test gentle starts and changes of direction. The controller commands zero before reversing the chain. Lengthen the gentle region or reduce its acceleration for a harsh take-up. Fix physical slack first. |
-| `CHAIN_REVERSAL_RATIO = 3.0` | Downshift during a pass. At a zero target the controller keeps braking a chain if it is still moving the other way above both 0.10 m/s and three times the new request. Lowering the ratio holds the brake longer and can increase heading lag. |
-| `MAX_YAW_RAD_S = 5.0`, `MAX_ROLLER_MPS = 0.85` | Time centre and side pivots in both directions. Reduce for roller chatter, skidding or excessive stopping angle. The furthest roller moves laterally at yaw rate × distance from the traction axle. |
-| `MAX_LATERAL_MPS2 = 2.2` | Test tightening turns while driving. Reduce for sideways slide or unloading. Start slow and leave room for both ends of the machine. |
+| `MAX_ACCEL_MPS2 = 7.5`, `MAX_BRAKE_MPS2 = 10.0` per side | Test launch, shifting and slowing under command. Reduce for wheel spin, chain shock or lifting. Neutral, B and faults bypass the ramp. Measure the real stopping distance separately. |
+| `CHAIN_TAKEUP_MPS = 0.070`, `CHAIN_TAKEUP_ACCEL_MPS2 = 3.5` | Test gentle starts and changes of direction. The controller commands zero before reversing the chain. Lengthen the gentle region or reduce its acceleration for a harsh take-up. Fix physical slack first. |
+| `CHAIN_REVERSAL_RATIO = 3.0`, `CHAIN_REVERSAL_MAX_MPS = 0.30` | The first reversing sample requests zero. Wait while opposing speed exceeds `min(0.30, max(0.070, 3 × abs(next speed)))` in m/s. Lower the cap or ratio if re-engagement shocks the chains. Check for lag in crab mode. |
+| `MAX_YAW_RAD_S = 6.0`, `MAX_ROLLER_MPS = 0.85` | Time centre and side pivots in both directions. Reduce for roller chatter, skidding or excessive stopping angle. The furthest roller moves laterally at yaw rate × distance from the traction axle. |
+| `MAX_LATERAL_MPS2 = 3.5` | Test tightening turns while driving. Reduce for sideways slide or unloading. Start slow and leave room for both ends of the machine. |
 | `Gear` scales 0.35 / 0.65 / 1.00 and `PRECISION_SCALE = 0.36` | Verify X down, Y up, one shift per tap, both together ignored, A for precision. A multiplies the gear. Lower gears should make small corrections easier. |
-| `STICK_DEADBAND = 0.06`, `STICK_CUBIC_BLEND = 0.35`, `TRIGGER_THRESHOLD = 0.50` | Confirm both released sticks arm reliably. Use the smallest deadband that rejects drift. More cubic blend softens the middle. Confirm LT engages intentionally. |
+| `STICK_DEADBAND = 0.06`, `STICK_CUBIC_BLEND = 0.20`, `TRIGGER_THRESHOLD = 0.50` | Confirm both released sticks arm reliably. Use the smallest deadband that rejects drift. More cubic blend softens the middle. Confirm LT engages intentionally. |
 | `AUTO_MIN_TURN = 0.08`, `AUTO_CENTRE_BAND = 0.08`, `AUTO_SIDE_BAND = 0.12`, `AUTO_HYSTERESIS = 0.04` | Compare AUTO with D-pad down using slow circles and near-pivots. Smaller bands reduce accidental snapping. Increase hysteresis slightly for mode chatter near a boundary. Check the effective Pivot display. |
+
+### Launches, stops and fast turns
+
+Allow space for a wide curve and a full stop. Use the same surface, battery state, payload and driver. Begin in Slow with A. Check both directions before increasing speed. Stop for wheel lift, sliding, oscillation, chain noise or an unexpectedly long stop. Fix mechanical issues before changing gains. Change one value per test.
+
+1. **Establish a baseline.** With steady PIDF tuned, set `SOFTWARE_ACCEL_FF_S` and `SOFTWARE_BRAKE_FF_S` to zero. Record three starts and stops. Measure time from throttle application to 90% of the settled speed and distance from stick release to rest. A [CSV trace](#optional-csv-trace) shows motor response. Use tape or video to measure ground travel because the wheels can slip.
+2. **Tune launch.** Increase `SOFTWARE_ACCEL_FF_S` from zero in 0.02–0.05 s steps. The shipped trial value is 0.38 s. This coefficient multiplies the change in normalized speed per second. It adds effort during the ramp without changing the steady target. Keep the smallest value that gives the quickest repeatable start with no chain shock, overshoot, drift or loss of contact. Recheck forward starts with the battery and mechanisms in their most rearward positions.
+3. **Tune slowing under power.** With the same stick input, downshift or hold A. Increase `SOFTWARE_BRAKE_FF_S` from zero in the same steps. The trial value is 0.30 s. Watch for undershoot and a second surge. Reduce it if the wheels slow too far and have to accelerate again. Neutral and B bypass this term and command [zero-power braking](https://javadoc.io/static/org.firstinspires.ftc/RobotCore/6.2.0/com/qualcomm/robotcore/hardware/DcMotor.ZeroPowerBehavior.html). Measure those stops separately.
+4. **Check reversals.** Start slowly. Reverse the stick on a straight run. Both power traces should reach zero on the first update. With a strong straight reversal they should resume together after both chain speeds fall below the threshold. Compare encoder signs and the turn rate during the stop. A jam or missing feedback needs inspection.
+5. **Compare rolling turns.** Hold D-pad down to stay in ARC. Hold the same forward input, then steer gently, halfway and fully in separate runs. Repeat to each side. Compare straight and corner plateaus with `retained speed = 100 × abs(turn speed / straight speed)`. Estimate the radius in metres as `abs(turn speed / measured yaw)` when yaw is steady and nonzero. Record both. A high percentage with too wide a radius misses the corner. Use **Speed**, **Arc**, **Power** and **Yaw rad/s** on the Driver Station.
+6. **Choose the turning limit.** Full throttle should let the outside chain keep pulling while the inside slows. Ease the throttle to tighten the line. If the measured turn rate tracks its goal but the arc is too wide, examine `MAX_LATERAL_MPS2`. A higher value allows a tighter arc and costs more forward speed. Reduce it for sliding, unloading or excessive speed loss. If yaw misses the goal, check grip, chain output, rollout and IMU sign before [tuning yaw PID](#yaw-rate-pid). Recheck with AUTO and both turn directions, including a left-to-right switch.
 
 ## Crab walk and clearance
 
@@ -255,12 +273,12 @@ The front and rear omnis let the chassis swing while the middle tyres grip. Ever
 
 ![Simulated high-gear path showing alternating forward and reverse arcs over three cycles](doc/crab-path.svg)
 
-The figure uses the current controller, equal 55 ms motor lags, 15 ms updates, the left stick fully right, and no steering or tyre slip. It traces one point. Actual chassis corners, mechanisms and stopping motion extend beyond this line.
+The figure uses the current controller, equal 55 ms motor lags, a loaded speed of 90% of nominal at full power, 10 ms updates, the left stick fully right, and no steering or tyre slip. It traces one point. Actual chassis corners, mechanisms and stopping motion extend beyond this line.
 
 ### Measure before tuning
 
 1. Measure the furthest points of the assembled robot forward, back, left and right from the **middle axle midpoint**. Include bumpers, mechanisms and overhang. Mark an open grid with a reference line along the starting nose direction. Use fixed overhead video from a safe location or a spotter clear of the test area.
-2. In **Slow**, centre the sticks and hold **L3**. Start at half left X with left Y and right X centred. Test both sides. The heading goal should alternate about ±26° for the stock stick settings. The left and right chains change speeds throughout the cycle.
+2. In **Slow**, centre the sticks and hold **L3**. Start at half left X with left Y and right X centred. Test both sides. The heading goal should alternate about ±28° for the stock stick settings. The left and right chains change speeds throughout the cycle.
 3. At full horizontal input the target sweeps to **±45° around the steered zero**. Watch several complete cycles. The nose turns back through zero between swings. Confirm continuing sideways progress, alternating forward and reverse travel and no sustained quarter-turn followed by straight travel.
 4. Record the lateral distance per complete cycle, maximum forward and backward excursion of the axle midpoint, heading overshoot, and the furthest point reached by **any corner**. Compare positions at matching phases after the shorter first pass. Measure both sides. Repeat with A, the other gears and changes of direction.
 5. Apply right X gently during the passes. **Zero** should rotate clockwise to the right and counterclockwise to the left. Release right X. The arcs should continue around the new zero. Try left Y with sideways input to check diagonals. A pure left Y request follows the current zero forward or backward. A quick switch from full right to full left swaps passes while preserving nose motion. After a stop, the controller can start in reverse if the nose points away from the requested side.
@@ -277,12 +295,13 @@ Change geometry and timing before gains. Use the same input and gear each time. 
 | --- | ---: | --- |
 | `CRAB_HALF_STROKE_M` | 0.090 m | Reduce for less fore/aft travel. This also reduces sideways progress per pass. |
 | `CRAB_MAX_ANGLE_RAD` | 45° | Reduce for less nose swing and corner sweep. Larger angles ask more of yaw tracking. Keep below 90°. |
-| `CRAB_CYCLE_S` | 2.20 s | High gear nominal period. Increase first if the chains cannot keep up, the heading overshoots or commands spend much of the cycle ramping. Slow, precision and steering can lengthen the cycle. |
-| `CRAB_START_S` | 0.24 s | Increase if entry or a direction change is too abrupt. Check chain tension too. |
-| `CRAB_ZERO_RATE_RAD_S` | 90°/s | Maximum steering rate in High. Reduce for finer right-stick control. |
+| `CRAB_CYCLE_S` | 1.70 s | High gear nominal period. Increase first if the chains cannot keep up, the heading overshoots or commands spend much of the cycle ramping. Slow, precision and steering can lengthen the cycle. |
+| `CRAB_START_S` | 0.12 s | Increase if entry or a direction change is too abrupt. Check chain tension too. |
+| `CRAB_ZERO_RATE_RAD_S` | 120°/s | Maximum steering rate in High. Reduce for finer right-stick control. |
 | `CRAB_YAW_FRACTION`, `CRAB_ZERO_FRACTION` | 0.85, 0.65 | The first leaves yaw capacity for correction. The second caps the share steering can use during the arc. Reduce the steering share if steering crowds out the swing. |
 | `CRAB_STEERING_LAG_RAD` | 20° | Steering slows as the previous goal falls behind in the steer direction. Reduce to let zero run less far ahead. Check heading feedback first. |
-| `CRAB_YAW_LEAD_S` | 0.080 s | Anticipates braking at the extremes. Increase slightly for consistently late braking, reduce if the nose turns back too early. Retest both sides. |
+| `CRAB_SWEEP_LAG_RAD` | 9° | Slow the phase when the nose trails the sweep by more than this angle. A smaller threshold lets a loaded robot catch up earlier. Compare sideways distance per second and peak heading error. |
+| `CRAB_YAW_LEAD_S` | 0.070 s | Anticipates braking at the extremes. Increase slightly for consistently late braking, reduce if the nose turns back too early. Retest both sides. |
 | `CRAB_HEADING_KP` | 3.8 per second | Increase slightly for a persistent lag at an attainable rate. Decrease for hunting around the goal. |
 | `CRAB_HEADING_KD` | 0.25 | Damps yaw-rate error. Reduce for noisy corrections. Increase only if it improves overshoot without chatter. |
 | `CRAB_DRIFT_KP` | 1.9 per second | With left Y centred, corrects fore/aft drift. Check rollout and slip first. Compare phase-matched passes, reduce for fore/aft surging. Deliberate left Y disables drift correction. |
@@ -291,10 +310,10 @@ Change geometry and timing before gains. Use the same input and gear each time. 
 
 | Setting or symptom | Check |
 | --- | --- |
-| `LOOP_MS = 15`, `TELEMETRY_MS = 100` | Inspect the loop interval and CSV gaps. Disable tuning logs when done. Avoid extra hub reads and expensive display work in the fast loop. |
+| `LOOP_MS = 10`, `TELEMETRY_MS = 100` | Inspect the loop interval and CSV gaps. Disable tuning logs when done. Avoid extra hub reads and expensive display work in the fast loop. |
 | `MAX_RAMP_DT_S = 0.050`, `LOOP_GAP_S = 0.25` | Long samples get a bounded ramp and software integral step. Invalid intervals or gaps above the watchdog threshold stop the drive. Centre both sticks and investigate repeated gaps. |
 | `FAULT_TIME_S = 0.55`, `FAULT_MIN_TICKS = 10`, `FAULT_MIN_RATIO = 0.10` | A signed speed below 10% of the previous nonzero motor command for both the time and expected-count thresholds triggers a fault. Inspect jammed chains, polarity, plugs, battery and measured data before considering threshold changes. Avoid deliberate stalls. |
-| “did not slow before reversal” | A chain stayed above the reversal threshold through `FAULT_TIME_S` with a zero target. Inspect brake response, direction, external pushing and the selected speed. Check the trace before changing the ratio. |
+| “did not slow before reversal” | The chain failed to slow to `BRAKE_PROGRESS_RATIO = 0.50` of the last checkpoint within `FAULT_TIME_S` while above the reversal threshold. Halving its speed restarts the timer. Inspect brake response, direction, external pushing and the selected speed. Check the trace before changing the ratio. |
 | `DRIVE STOPPED` or wrong direction | Press STOP, power down, inspect the named motor and hardware, then reinitialize. See [fault messages](doc/drive.md#if-motion-stops). |
 | Speeds agree but robot pulls or crab drifts | Check all six wheels, loose wheel hubs, tension, load distribution and tyre slip. A rear motor encoder can still read normal speed with a broken chain. |
 
@@ -320,7 +339,10 @@ IMU sign and source / encoder turn check _______________________
 VELOCITY_MODE / SDK motor mode ________________________________
 L PIDF algorithm and P I D F __________________________________
 R PIDF algorithm and P I D F __________________________________
-Software I limit / D filter / matching tolerance ________________
+Software I limit / I zone / D filter / matching tolerance ______
+Acceleration / brake feedforward (s) and ramp limits ____________
+Time to 90% speed / stopping distance / peak heading error ______
+Straight and turning speed / % retained / turn radius ___________
 L/R measured speed, power and % of samples at FULL ______________
 Yaw P I D / crab settings _______________________________________
 Maximum acceptable stop / corner clearance / speed error _______

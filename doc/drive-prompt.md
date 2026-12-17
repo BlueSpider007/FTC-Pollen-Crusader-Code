@@ -73,3 +73,13 @@ See [CONTROLS.md](../CONTROLS.md) for the current inputs and [CALIBRATION.md](..
 > do you use run without encoder to use our own velocity pid?
 
 See the [motor controller choices](../CALIBRATION.md#motor-velocity-pidf) and [full-speed calculations](drive.md#motor-and-frame-data).
+
+## Drive response, balance and high-speed turning
+
+> is the code using our own velocity pid_
+
+> make the movement code as snappy as possible so the robot accelerates and brakes at max speed and everything is optimized for robot speed and agility.
+
+> the centre of graivty is in between the two rear axles, also turning at high speed makes it slow down a lot
+
+See [launches, stops and fast turns](../CALIBRATION.md#launches-stops-and-fast-turns) and the [drive control loop](drive.md#control-loop).

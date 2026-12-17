@@ -37,7 +37,7 @@ Use **gamepad 1** with **Super_OpMode**. The default setup is the six-wheel chai
 
 | While holding L3 | Response |
 | --- | --- |
-| Left stick halfway left or right | Smaller, slower arcs. The current stick curve gives about 26° of target swing either side of zero. |
+| Left stick halfway left or right | Smaller, slower arcs. The current stick curve gives about 28° of target swing either side of zero. |
 | Left stick fully left or right | Continuous arcs up to ±45° around zero, with alternating forward and reverse travel. |
 | Left stick diagonally | Add forward or reverse travel to the sideways arcs. |
 | Left stick straight up / down | Drive forward / reverse along the current zero heading. |
@@ -47,13 +47,15 @@ Use **gamepad 1** with **Super_OpMode**. The default setup is the six-wheel chai
 
 ![A simulated full-right crab walk. The axle midpoint moves to the right over three forward and reverse cycles. Arrows show where the nose points.](doc/crab-path.svg)
 
-The grip tyres and linked chains cannot strafe at a fixed heading. **Leave space in front, behind and on both sides.** Both ends swing even if the middle of the robot stays close to a line. Test in Slow first and measure the [actual swept area](CALIBRATION.md#crab-walk-and-clearance).
+The sweep slows when the nose trails the moving target by more than 9°. The grip tyres and linked chains cannot strafe at a fixed heading. **Leave space in front, behind and on both sides.** Both ends swing even if the middle of the robot stays close to a line. Test in Slow first and measure the [actual swept area](CALIBRATION.md#crab-walk-and-clearance).
 
 On the Driver Station, **Crab** shows sideways demand, zero and progress through the cycle. **Heading deg** shows the moving goal, measured angle and tracking error. All headings are relative to the start of this L3 hold. Phase 0–180° is the forward part of the sideways pattern, 180–360° the reverse part. The IMU supplies heading changes when available. The encoder fallback can drift if the wheels slip.
 
 ## Steering and pivots
 
 **AUTO** is the default when you hold no mode button. Near zero forward speed, a turn request can select a centre spin. Near a stationary inside chain, it can select a side pivot. Otherwise the robot follows an arc. Hold D-pad down to keep continuous control of the arc.
+
+**Fast corners.** Hold the left stick forward and use right X for a wide, fast turn. Steering uses the turn rate available at the current speed. The outside chain can keep pulling at full power while the inside chain slows. Ease off the left stick for a tighter radius. In a rolling turn, **Arc** shows the yaw limit and estimated sideways acceleration at the axle. Use a manual pivot for a tight change of direction.
 
 **Manual pivots** use LT, LB or RB. Squeeze LT at least halfway to engage it. Hold one button and steer to choose how fast and in which direction to turn. A pivot ignores the common forward input. For example, steer right while holding RB to drive the left chain forward and stop the right chain. Centre the sticks before releasing the pivot if you want to stop. On `REAR_GRIP`, the same three buttons select the rear axle midpoint or the corresponding rear tyre.
 
@@ -67,7 +69,9 @@ On the Driver Station, **Crab** shows sideways demand, zero and progress through
 | Medium (default) | 65% | 1.40 m/s | 0.51 m/s |
 | High | 100% | 2.16 m/s | 0.78 m/s |
 
-**To request maximum straight speed**, select High, release A and the pivot and L3 controls, centre the steering and push fully forward or back. In tank layout, move both sticks together. With software PIDF the target can rise above 2,800 ticks/s when both chains can keep up. Releasing some throttle, steering, pressing A or downshifting returns to the ordinary speed range through the ramp. Neutral and B request zero immediately.
+**To request maximum straight speed**, select High, release A and the pivot and L3 controls, centre the steering and push fully forward or back. In tank layout, move both sticks together. With software PIDF the target can rise above 2,800 ticks/s when both chains can keep up. Full throttle can also use spare speed during a rolling turn. Easing off, pressing A or downshifting brings the target back through the ramp.
+
+**Braking.** Neutral and B request zero power immediately. A hard reversal brakes first. The controller waits for the chains to slow before driving them the other way. A full straight reversal waits for both chains together. Allow for the robot to keep rolling while it brakes.
 
 The Driver Station shows a **nominal** speed next to the gear. **Speed** gives the measured forward speed. **Power** shows the software controller’s left and right outputs. **FULL** means that side has no extra power available. If one side falls behind at full power, the controller can ease off the other side to keep the requested turn. Start in Slow with A and allow extra room to stop.
 
