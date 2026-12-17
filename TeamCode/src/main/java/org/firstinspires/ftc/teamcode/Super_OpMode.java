@@ -185,8 +185,9 @@ public class Super_OpMode extends LinearOpMode {
             telemetry.addData("Track / base", "%.0f / %.0f mm", drive.build.trackM * 1000, WHEELBASE_M * 1000);
             telemetry.addData("Loaded CG (mm)", "fwd %+.0f | right %+.0f | height %.0f",
                     drive.build.cgForwardM * 1000, drive.build.cgRightM * 1000, drive.build.cgHeightM * 1000);
-            telemetry.addData("Pivot axle", "%.0f mm from rear | %.2f rad/s max",
-                    (drive.build.pivotForwardM + WHEELBASE_M / 2) * 1000, drive.maxYaw);
+            telemetry.addData("Pivot axle", "%.0f mm from rear | %.2f rad/s in %s",
+                    (drive.build.pivotForwardM + WHEELBASE_M / 2) * 1000,
+                    (wish.gear == Gear.MAX ? drive.wheelYaw : drive.maxYaw) * wish.gear.scale, wish.gear);
             for (Wheel wheel : WHEELS) {
                 telemetry.addData(motorLabel(drive.build, wheel), "%s | %d ticks",
                         wheel.hardwareName, robot.position[wheel.ordinal()]);
@@ -210,7 +211,8 @@ public class Super_OpMode extends LinearOpMode {
             telemetry.addData("Drive", "%s%s | %.1f s | %.1f ms", connected ? drive.state : "NO GAMEPAD",
                     drive.limited ? " (limited)" : "", time, dt * 1000);
             double scale = wish.speedScale();
-            telemetry.addData("Gear", "%s%s | %.2f%% | %.2f m/s nominal", wish.gear,
+            String gear = wish.gear == Gear.MAX ? "MAX DIRECT" : wish.gear.name();
+            telemetry.addData("Gear", "%s%s | %.2f%% | %.2f m/s nominal", gear,
                     wish.precisionHeld ? " + precision" : "", 100 * scale, drive.nominalWheelMps * scale);
             telemetry.addData("Driver", "%s | %s | %.2f drive | %.2f turn", drive.build, wish.layout, wish.drive, wish.turn);
             if (drive.mode == DriversWish.Mode.CRAB) {
@@ -225,8 +227,9 @@ public class Super_OpMode extends LinearOpMode {
             } else {
                 telemetry.addData("Pivot", "%s -> %s", wish.mode, drive.mode);
                 if (drive.arcYawLimit > 0) {
-                    telemetry.addData("Arc", "yaw limit %.2f rad/s | axle lateral %.2f m/s² est.",
-                            drive.arcYawLimit, Math.abs(drive.measuredForward * drive.measuredYaw));
+                    telemetry.addData("Arc", "%s %.2f rad/s | axle lateral %.2f m/s² est.",
+                            wish.gear == Gear.MAX ? "full mix" : "yaw limit", drive.arcYawLimit,
+                            Math.abs(drive.measuredForward * drive.measuredYaw));
                 }
             }
             telemetry.addData("Speed", "%.2f m/s | %s | %s", drive.measuredForward, robot.yawSource, drive.velocityMode);

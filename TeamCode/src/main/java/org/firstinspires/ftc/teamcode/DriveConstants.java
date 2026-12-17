@@ -103,6 +103,7 @@ final class DriveConstants {
     static final double SOFTWARE_I_ZONE = 0.09;      // integrate within this fraction of free speed
     static final double SOFTWARE_D_FILTER_S = 0.045; // low-pass filter for measured acceleration
     static final double SOFTWARE_MATCH_TOLERANCE_MPS = 0.015; // ignore small differences at full power
+    static final double SOFTWARE_MATCH_RATE_MPS2 = 7.5; // smooth only the correction for a saturated partner
     // Extra power during a speed change only. Tune on the loaded drivetrain.
     static final double SOFTWARE_ACCEL_FF_S = 0.38;
     static final double SOFTWARE_BRAKE_FF_S = 0.30;
@@ -138,7 +139,7 @@ final class DriveConstants {
     static final double MAX_YAW_INTEGRAL_RAD_S = 0.18;
     static final double MAX_CORRECTION_FRACTION = 0.35;
 
-    // High uses the full motor range. Turning, braking and chain protection still apply.
+    // Slow through High use the motion limits below. Max keeps the reversal interlock.
     static final double MAX_YAW_RAD_S = 6.0;
     static final double MAX_ROLLER_MPS = 0.85;     // allowed lateral motion at a passive roller
     // Per-side rates. Forward and backward chassis acceleration also depend on loaded balance.
@@ -154,10 +155,11 @@ final class DriveConstants {
     static final double GRAVITY_MPS2 = 9.81;
     static final double TIP_MARGIN = 0.55;          // usable fraction of static tip estimate
 
-    // Software gears scale the driver's speed range. The gearbox and encoder ratios stay fixed.
+    // Shift order. High and Max both reach full power. Max sends wheel goals directly.
     enum Gear {
-        SLOW(0.35), MEDIUM(0.65), HIGH(1.00);
+        SLOW(0.35), MEDIUM(0.65), HIGH(1.00), MAX(1.00);
 
+        private static final Gear[] ORDER = values();
         final double scale;
 
         Gear(double scale) {
@@ -165,6 +167,15 @@ final class DriveConstants {
                 this.scale = scale;
             } catch (RuntimeException error) {
                 throw new IllegalArgumentException("Invalid gear scale", error);
+            }
+        }
+
+        Gear shift(boolean up) {
+            try {
+                int next = ordinal() + (up ? 1 : -1);
+                return next < 0 || next >= ORDER.length ? this : ORDER[next];
+            } catch (RuntimeException error) {
+                throw new IllegalStateException("Cannot shift from " + this, error);
             }
         }
     }
@@ -299,6 +310,7 @@ final class DriveConstants {
                     && SOFTWARE_I_ZONE > 0 && SOFTWARE_I_ZONE <= 1
                     && SOFTWARE_D_FILTER_S > 0 && Double.isFinite(SOFTWARE_D_FILTER_S)
                     && SOFTWARE_MATCH_TOLERANCE_MPS >= 0 && Double.isFinite(SOFTWARE_MATCH_TOLERANCE_MPS)
+                    && SOFTWARE_MATCH_RATE_MPS2 > 0 && Double.isFinite(SOFTWARE_MATCH_RATE_MPS2)
                     && SOFTWARE_ACCEL_FF_S >= 0 && SOFTWARE_BRAKE_FF_S >= 0
                     && Double.isFinite(SOFTWARE_ACCEL_FF_S + SOFTWARE_BRAKE_FF_S))) {
                 throw new IllegalArgumentException("Check software velocity limits and filter");
@@ -314,8 +326,8 @@ final class DriveConstants {
                 throw new IllegalArgumentException("Check crab arc geometry, timing and gains");
             }
             if (!(Gear.SLOW.scale > 0 && Gear.SLOW.scale < Gear.MEDIUM.scale
-                    && Gear.MEDIUM.scale < Gear.HIGH.scale && Gear.HIGH.scale == 1)) {
-                throw new IllegalArgumentException("Gears must increase from slow to 100% in high");
+                    && Gear.MEDIUM.scale < Gear.HIGH.scale && Gear.HIGH.scale == 1 && Gear.MAX.scale == 1)) {
+                throw new IllegalArgumentException("Gears must increase to 100% in High and Max");
             }
             if (!(STICK_DEADBAND >= 0 && STICK_DEADBAND < 1 && STICK_CUBIC_BLEND >= 0
                     && STICK_CUBIC_BLEND <= 1 && TRIGGER_THRESHOLD > 0 && TRIGGER_THRESHOLD <= 1

@@ -92,7 +92,7 @@ final class CrabDrive {
             // After a peak the same heading error can help the next half-pass.
             double lagging = direction * Math.signum(Math.cos(phase)) * error;
             if (lagging > CRAB_SWEEP_LAG_RAD) rate *= CRAB_SWEEP_LAG_RAD / lagging;
-            runTime = Math.min(CRAB_START_S, runTime + dt);
+            runTime = wish.gear == Gear.MAX ? CRAB_START_S : Math.min(CRAB_START_S, runTime + dt);
             rate *= runTime / CRAB_START_S;
             phase += rate * dt;
             if (phase >= entryEnd) entryCos = 0;

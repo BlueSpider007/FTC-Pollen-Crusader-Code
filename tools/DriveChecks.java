@@ -80,6 +80,7 @@ public final class DriveChecks {
             for (Drivetrain build : Drivetrain.values()) {
                 new DriveChecks(build).interlocks();
                 new DriveChecks(build).gears();
+                new DriveChecks(build).maxGear();
                 new DriveChecks(build).wheelSpeeds();
                 new DriveChecks(build).manualPivots();
                 new DriveChecks(build).autoPivots();
@@ -137,6 +138,12 @@ public final class DriveChecks {
             wish.read(axes, unused);
             assert wish.mode == wish.defaultTurn && !wish.conflict && !wish.stopped && !wish.precisionHeld;
             assert !wish.updateGear(true);
+
+            Properties max = (Properties) values.clone();
+            max.setProperty("startGear", "MAX");
+            ByteArrayOutputStream settings = new ByteArrayOutputStream();
+            max.store(settings, null);
+            assert new DriversWish(new ByteArrayInputStream(settings.toByteArray())).gear == Gear.MAX;
 
             for (String invalid : new String[]{"stop=NONE", "precision=" + wish.stop,
                     "startGear=INVALID", "gearUp=" + wish.stop, "gearDown=" + wish.stop,
@@ -270,8 +277,10 @@ public final class DriveChecks {
                 neutral(wish);
                 wish.read(forward, EnumSet.noneOf(Button.class));
                 run(wish, 100);
-                Button[] taps = {wish.gearDown, wish.gearDown, wish.gearDown, wish.gearUp, wish.gearUp, wish.gearUp};
-                Gear[] expected = {Gear.MEDIUM, Gear.SLOW, Gear.SLOW, Gear.MEDIUM, Gear.HIGH, Gear.HIGH};
+                Button[] taps = {wish.gearDown, wish.gearDown, wish.gearDown, wish.gearUp,
+                        wish.gearUp, wish.gearUp, wish.gearUp, wish.gearDown};
+                Gear[] expected = {Gear.MEDIUM, Gear.SLOW, Gear.SLOW, Gear.MEDIUM,
+                        Gear.HIGH, Gear.MAX, Gear.MAX, Gear.HIGH};
                 for (int i = 0; i < taps.length; i++) {
                     double before = drive.targetTps[left] / build.ticksPerMetre[left];
                     wish.read(forward, EnumSet.of(taps[i]));
@@ -316,6 +325,71 @@ public final class DriveChecks {
             }
         } catch (RuntimeException error) {
             throw new AssertionError("Gear shifts, limits and stop priority", error);
+        }
+    }
+
+    private void maxGear() {
+        try {
+            double top = drive.nominalWheelMps;
+            for (DriversWish wish : new DriversWish[]{main, tank}) {
+                for (int sign : new int[]{1, -1}) {
+                    neutral(wish);
+                    wish.gear = Gear.HIGH;
+                    double[] forward = {0, -sign, 0, wish.layout == Layout.TANK ? -sign : 0};
+                    wish.read(forward, EnumSet.of(wish.gearUp));
+                    run(wish, 1);
+                    assert wish.gear == Gear.MAX && drive.state == DriveController.State.DRIVING;
+                    for (int i = 0; i < measured.length; i++) {
+                        assert Math.abs(drive.targetTps[i] / build.ticksPerMetre[i] - sign * top) < 1e-8
+                                : "Max launch ramped";
+                    }
+                    assert DriveTrace.row(DT, DT, drive, wish, measured).split(",")[4].equals("MAX");
+                    wish.read(forward, EnumSet.of(wish.precision));
+                    run(wish, 1);
+                    assert Math.abs(drive.targetTps[left] / build.ticksPerMetre[left]
+                            - sign * top * PRECISION_SCALE) < 1e-8 : "Max down-step ramped";
+                    wish.read(forward, EnumSet.of(wish.gearDown));
+                    run(wish, 1);
+                    assert wish.gear == Gear.HIGH;
+                    assert Math.abs(drive.targetTps[left]) / build.ticksPerMetre[left]
+                            <= top * PRECISION_SCALE + MAX_ACCEL_MPS2 * DT + 1e-8 : "High lost ramp";
+                }
+            }
+            main.gear = Gear.MAX;
+            for (Mode pivot : new Mode[]{Mode.CENTER, Mode.LEFT_SIDE, Mode.RIGHT_SIDE}) {
+                neutral(main);
+                main.mode = pivot;
+                main.turn = 1;
+                run(main, 1);
+                double l = drive.targetTps[left] / build.ticksPerMetre[left];
+                double r = drive.targetTps[right] / build.ticksPerMetre[right];
+                assert Math.abs(l - (pivot == Mode.LEFT_SIDE ? 0 : top)) < 1e-8;
+                assert Math.abs(r - (pivot == Mode.RIGHT_SIDE ? 0 : -top)) < 1e-8;
+                assert drive.commandedYaw > drive.maxYaw : "Normal yaw cap in Max";
+                main.read(new double[]{0, 0, 1, 0}, EnumSet.of(Button.LEFT_TRIGGER, Button.X));
+                run(main, 1);
+                assert main.gear == Gear.HIGH && Math.abs(drive.commandedYaw) <= drive.maxYaw + 1e-8;
+                main.gear = Gear.MAX;
+            }
+            neutral(main);
+            main.mode = Mode.ARC;
+            main.drive = 1;
+            main.turn = 0.5;
+            run(main, 1);
+            double l = drive.targetTps[left] / build.ticksPerMetre[left];
+            double r = drive.targetTps[right] / build.ticksPerMetre[right];
+            assert Math.abs(l - top) < 1e-8 && r > 0;
+            assert drive.commandedYaw * (l + r) / 2 > MAX_LATERAL_MPS2 : "Max held the cornering limit";
+            main.read(new double[]{0, -1, 0, 0}, EnumSet.of(main.stop, main.gearDown));
+            run(main, 1);
+            assert drive.state == DriveController.State.STOP_HELD && main.gear == Gear.MAX;
+            assert Arrays.equals(drive.targetTps, new double[WHEELS.length]);
+            main.read(new double[]{0, -1, 0, 0}, EnumSet.noneOf(Button.class));
+            run(main, 1);
+            assert drive.state == DriveController.State.CENTRE_STICKS;
+            neutral(main);
+        } catch (RuntimeException | AssertionError error) {
+            throw new AssertionError("Max drive on " + build, error);
         }
     }
 
@@ -416,7 +490,9 @@ public final class DriveChecks {
             double cgSpeed = Math.hypot((l + r) / 2 - yaw * build.cgRightM,
                     yaw * (build.cgForwardM - build.pivotForwardM));
             assert Math.abs(yaw - drive.commandedYaw) < 1e-8;
-            assert Math.abs(yaw) * cgSpeed <= MAX_LATERAL_MPS2 + 1e-8 : "Lateral acceleration during ramp";
+            if (main.gear != Gear.MAX) {
+                assert Math.abs(yaw) * cgSpeed <= MAX_LATERAL_MPS2 + 1e-8 : "Lateral acceleration during ramp";
+            }
         } catch (RuntimeException error) {
             throw new AssertionError("Chain speed limits", error);
         }
@@ -673,12 +749,12 @@ public final class DriveChecks {
         try {
             for (DriversWish wish : new DriversWish[]{main, tank}) {
                 double previous = Double.POSITIVE_INFINITY;
-                for (Gear gear : new Gear[]{Gear.HIGH, Gear.MEDIUM, Gear.SLOW}) {
+                for (Gear gear : new Gear[]{Gear.MAX, Gear.HIGH, Gear.MEDIUM, Gear.SLOW}) {
                     wish.gear = gear;
                     double speed = crabRun(wish, 1, 0, false, 0.055, false);
                     double slower = crabRun(wish, 1, 0, true, 0.055, false);
                     assert speed > slower && speed < previous : "Crab speed did not follow gear/precision";
-                    previous = speed;
+                    if (gear != Gear.MAX) previous = speed;
                     if (gear == Gear.HIGH) {
                         assert Math.abs(speed + crabRun(wish, -1, 0, false, 0.055, false)) < 1e-8;
                         assert crabRun(wish, 0.5, 0, false, 0.055, false) < speed;
@@ -732,7 +808,8 @@ public final class DriveChecks {
                 peak = Math.max(peak, Math.abs(drive.crab.target));
                 assert drive.crab.zero == 0 && peak <= sweep + 1e-8;
                 assert Math.abs(angle) < Math.PI / 2 : "Turned fully sideways";
-                assert Math.abs(drive.commandedYaw) <= drive.maxYaw * wish.speedScale() + 1e-8;
+                double range = wish.gear == Gear.MAX ? drive.wheelYaw : drive.maxYaw;
+                assert Math.abs(drive.commandedYaw) <= range * wish.speedScale() + 1e-8;
                 for (Wheel wheel : WHEELS) {
                     int i = wheel.ordinal();
                     assert Math.abs(drive.targetTps[i] / build.ticksPerMetre[i])
@@ -868,7 +945,8 @@ public final class DriveChecks {
                     double lag = 0.04 + 0.02 * i;
                     measured[i] += (drive.targetTps[i] - measured[i]) * dt / (lag + dt);
                 }
-                assert Math.abs(drive.commandedYaw) <= drive.maxYaw + 1e-8;
+                double range = main.gear == Gear.MAX ? drive.wheelYaw : drive.maxYaw;
+                assert Math.abs(drive.commandedYaw) <= range + 1e-8;
             }
         } catch (RuntimeException error) {
             throw new AssertionError("Variable loop timing and unequal wheel responses", error);

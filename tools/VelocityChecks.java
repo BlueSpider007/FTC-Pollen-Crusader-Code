@@ -22,19 +22,24 @@ public final class VelocityChecks {
                 rollingTurns(sign, 0.90, 0.90, 0.160, 0);
                 rollingTurns(sign, 0.73, 0.88, 0.160, 0);
                 rollingTurns(sign, 0.825, 0.975, 0.045, 5);
-                reversal(sign);
+                reversal(sign, Gear.HIGH);
+                reversal(sign, Gear.MAX);
             }
             for (Drivetrain build : Drivetrain.values()) {
                 drive(build);
-                stall(build);
-                for (int sign : new int[]{1, -1}) {
-                    steering(build, sign, 0, 0.85, 0.85);
-                    steering(build, sign, 0, 1.10, 1.10);
-                    steering(build, sign, 0, 1.06, 1.10);
-                    for (double turn : new double[]{0, -0.12, 0.12}) steering(build, sign, turn, 0.85, 0.91);
+                for (Gear gear : new Gear[]{Gear.HIGH, Gear.MAX}) {
+                    stall(build, gear);
+                    for (int sign : new int[]{1, -1}) {
+                        steering(build, gear, sign, 0, 0.85, 0.85);
+                        steering(build, gear, sign, 0, 1.10, 1.10);
+                        steering(build, gear, sign, 0, 1.06, 1.10);
+                        for (double turn : new double[]{0, -0.12, 0.12}) {
+                            steering(build, gear, sign, turn, 0.85, 0.91);
+                        }
+                    }
                 }
             }
-            System.out.println("Software PIDF, high-speed turns, load mismatch, reversals, stops and logs passed.");
+            System.out.println("High and Max PIDF, steering, load mismatch, reversals, stops and logs passed.");
         } catch (RuntimeException | AssertionError error) {
             throw new AssertionError("Velocity controller check failed", error);
         }
@@ -199,10 +204,11 @@ public final class VelocityChecks {
         }
     }
 
-    private static void reversal(int sign) throws IOException {
+    private static void reversal(int sign, Gear gear) throws IOException {
         try {
             Drivetrain build = Drivetrain.CHAIN_6WD;
             DriversWish wish = DriveChecks.fixture(DriversWish.Layout.ARCADE);
+            wish.gear = gear;
             DriveController drive = new DriveController(build, VelocityMode.SOFTWARE_PIDF);
             double[] read = new double[WHEELS.length];
             drive.update(wish, read, 0, Double.NaN, DT);
@@ -231,16 +237,17 @@ public final class VelocityChecks {
             drive.update(wish, read, 0, Double.NaN, DT);
             for (VelocityPidf loop : drive.software) assert sign * loop.power < 0 : "Reversal did not resume";
         } catch (RuntimeException | AssertionError error) {
-            throw new AssertionError("Full-speed chain reversal " + sign, error);
+            throw new AssertionError(gear + " chain reversal " + sign, error);
         }
     }
 
     // At full throttle two equally loaded chains can both use 100%. With unequal
     // loads, preserve the requested turn even if neither can reach free speed.
-    private static void steering(Drivetrain build, int sign, double turn,
+    private static void steering(Drivetrain build, Gear gear, int sign, double turn,
                                  double leftFraction, double rightFraction) throws IOException {
         try {
             DriversWish wish = DriveChecks.fixture(DriversWish.Layout.ARCADE);
+            wish.gear = gear;
             DriveController drive = new DriveController(build, VelocityMode.SOFTWARE_PIDF);
             double[] read = new double[WHEELS.length], speed = new double[WHEELS.length];
             boolean matched = leftFraction == rightFraction;
@@ -253,6 +260,9 @@ public final class VelocityChecks {
             wish.mode = DriversWish.Mode.ARC;
             for (int step = 0; step < 6 / DT; step++) {
                 drive.update(wish, read, Double.NaN, Double.NaN, DT);
+                if (step == 0 && turn == 0 && gear == Gear.MAX) {
+                    for (VelocityPidf loop : drive.software) assert loop.power == sign : "Max launch power";
+                }
                 if (step * DT > 5) {
                     assert Math.signum(drive.targetYaw) == Math.signum(turn);
                     assert Math.abs(drive.measuredYaw - drive.targetYaw) < 0.03 : "Steering lost at full power";
@@ -284,7 +294,7 @@ public final class VelocityChecks {
             assert Double.parseDouble(row[7]) == drive.motorGoalTps(LEFT);
             assert Double.parseDouble(row[9]) == drive.motorGoalTps(RIGHT);
             if (leftFraction > 1) {
-                // Precision must exit full throttle through the ordinary braking ramp.
+                // High ramps down into precision. Max applies it in one update.
                 // Compare chassis speed so small yaw corrections on one chain cancel.
                 double previous = sign * (drive.targetTps[LEFT] / build.ticksPerMetre[LEFT]
                         + drive.targetTps[RIGHT] / build.ticksPerMetre[RIGHT]) / 2;
@@ -295,7 +305,11 @@ public final class VelocityChecks {
                     drive.update(wish, read, Double.NaN, Double.NaN, DT);
                     double next = sign * (drive.targetTps[LEFT] / build.ticksPerMetre[LEFT]
                             + drive.targetTps[RIGHT] / build.ticksPerMetre[RIGHT]) / 2;
-                    assert next <= previous + resolution && previous - next <= MAX_BRAKE_MPS2 * DT + 1e-8;
+                    if (gear == Gear.MAX) {
+                        assert Math.abs(next - drive.nominalWheelMps * PRECISION_SCALE) < resolution;
+                    } else {
+                        assert next <= previous + resolution && previous - next <= MAX_BRAKE_MPS2 * DT + 1e-8;
+                    }
                     previous = next;
                     System.arraycopy(drive.targetTps, 0, read, 0, read.length);
                 }
@@ -305,7 +319,7 @@ public final class VelocityChecks {
             drive.update(wish, read, Double.NaN, Double.NaN, DT);
             for (VelocityPidf loop : drive.software) assert loop.power == 0 && loop.goalTps == 0;
         } catch (RuntimeException | AssertionError error) {
-            throw new AssertionError("Full throttle " + build + " direction " + sign + " turn " + turn
+            throw new AssertionError("Full throttle " + build + " " + gear + " direction " + sign + " turn " + turn
                     + " speeds " + leftFraction + "/" + rightFraction, error);
         }
     }
@@ -349,8 +363,9 @@ public final class VelocityChecks {
         }
     }
 
-    private static void stall(Drivetrain build) throws IOException {
+    private static void stall(Drivetrain build, Gear gear) throws IOException {
         DriversWish wish = DriveChecks.fixture(DriversWish.Layout.ARCADE);
+        wish.gear = gear;
         DriveController drive = new DriveController(build, VelocityMode.SOFTWARE_PIDF);
         double[] read = new double[WHEELS.length];
         drive.update(wish, read, 0, Double.NaN, DT);

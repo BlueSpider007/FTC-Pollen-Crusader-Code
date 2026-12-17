@@ -149,8 +149,7 @@ final class DriversWish {
         try {
             Gear previous = gear;
             if (armed && shiftReady && upHeld != downHeld) {
-                if (upHeld) gear = gear == Gear.SLOW ? Gear.MEDIUM : Gear.HIGH;
-                else gear = gear == Gear.HIGH ? Gear.MEDIUM : Gear.SLOW;
+                gear = gear.shift(upHeld);
             }
             shiftReady = armed && !upHeld && !downHeld;
             return gear != previous;

@@ -12,12 +12,12 @@ import static org.firstinspires.ftc.teamcode.DriversWish.Mode;
 final class DriveController {
     enum State { CENTRE_STICKS, READY, DRIVING, STOP_HELD, CONFLICT, LOOP_GAP }
 
-    // Chassis plan after ramping. motorGoalTps() includes any full-power compensation.
+    // Chassis plan before motor matching. Max bypasses the normal ramp.
     final double[] targetTps = new double[WHEELS.length];
     final Drivetrain build;
     final VelocityMode velocityMode;
     final VelocityPidf[] software = new VelocityPidf[WHEELS.length];
-    final double nominalWheelMps, maxYaw;
+    final double nominalWheelMps, wheelYaw, maxYaw;
     State state = State.CENTRE_STICKS;
     Mode mode = Mode.AUTO;
     double measuredForward, measuredYaw, encoderYaw, targetYaw, commandedYaw, arcYawLimit;
@@ -51,7 +51,8 @@ final class DriveController {
             }
             nominalWheelMps = speed;
             // The roller furthest from the traction axle has the highest sideways speed.
-            maxYaw = Math.min(MAX_YAW_RAD_S, Math.min(MAX_ROLLER_MPS / build.rollerArmM, 2 * speed / build.trackM));
+            wheelYaw = 2 * speed / build.trackM; // full opposite wheel requests
+            maxYaw = Math.min(MAX_YAW_RAD_S, Math.min(MAX_ROLLER_MPS / build.rollerArmM, wheelYaw));
             double tipScale = GRAVITY_MPS2 * TIP_MARGIN / build.cgHeightM;
             // Forward acceleration loads the rear axle. Braking from forward loads the front.
             forwardAccelLimit = tipScale * (WHEELBASE_M / 2 + build.cgForwardM);
@@ -75,8 +76,9 @@ final class DriveController {
             }
             if (neutral && wish.sticksNeutral) armed = true;
             if (wish.updateGear(armed)) integral = settledSeconds = 0;
+            double yawRange = wish.gear == Gear.MAX ? wheelYaw : maxYaw;
             if (armed && wish.mode == Mode.CRAB) {
-                crab.update(wish, mode != Mode.CRAB, imuHeading, measuredYaw, measuredForward, nominalWheelMps, maxYaw, dt);
+                crab.update(wish, mode != Mode.CRAB, imuHeading, measuredYaw, measuredForward, nominalWheelMps, yawRange, dt);
             }
             if (!armed || neutral || (wish.mode.pivot && wish.turn == 0)) {
                 brake(armed ? State.READY : State.CENTRE_STICKS);
@@ -84,7 +86,7 @@ final class DriveController {
                 return;
             }
             checkEncoders(measuredTps, dt);
-            plan(wish, dt);
+            plan(wish, yawRange, dt);
             if (velocityMode == VelocityMode.SOFTWARE_PIDF) controlMotors(measuredTps, dt);
             state = State.DRIVING;
         } catch (RuntimeException error) {
@@ -118,7 +120,7 @@ final class DriveController {
                 double lossR = sign * (right - measuredMps[r]);
                 // A late encoder sample during acceleration can look like a huge
                 // shortfall. Grow the trim by at most one wheel acceleration step.
-                double step = MAX_ACCEL_MPS2 * Math.min(dt, MAX_RAMP_DT_S);
+                double step = SOFTWARE_MATCH_RATE_MPS2 * Math.min(dt, MAX_RAMP_DT_S);
                 if (fullL && lossL > 0 && (!fullR || lossL > lossR + SOFTWARE_MATCH_TOLERANCE_MPS)) {
                     trim = Math.min(lossL, Math.max(0, matchTrimMps) + step);
                     goalR = sign * Math.max(0, Math.abs(right) - trim) * build.ticksPerMetre[r];
@@ -175,20 +177,21 @@ final class DriveController {
         }
     }
 
-    private void plan(DriversWish wish, double dt) {
+    private void plan(DriversWish wish, double yawRange, double dt) {
         try {
+            boolean direct = wish.gear == Gear.MAX;
             double scale = wish.speedScale();
             double speed = nominalWheelMps * scale;
             double forward = wish.drive * speed;
             boolean tank = wish.layout == DriversWish.Layout.TANK;
-            double yaw = wish.turn * (tank ? 2 * speed / build.trackM : maxYaw * scale);
+            double yaw = wish.turn * (tank ? 2 * speed / build.trackM : yawRange * scale);
             Mode selected = wish.mode == Mode.AUTO ? automatic(wish, forward, yaw) : wish.mode;
             boolean pivotChanged = selected != mode;
             mode = selected;
 
             double halfTrack = build.trackM / 2;
             double pivotRight = mode.side * halfTrack;
-            double yawLimit = maxYaw;
+            double yawLimit = yawRange;
             if (mode == Mode.CRAB) {
                 forward = crab.forwardMps;
                 yaw = crab.yawRadS;
@@ -198,21 +201,24 @@ final class DriveController {
                 forward = yaw * pivotRight;
             }
             // The tank layout already scales the two sticks independently.
-            yawLimit = tank && mode == Mode.ARC ? Math.min(yawLimit, MAX_YAW_RAD_S * scale) : yawLimit * scale;
+            yawLimit = !direct && tank && mode == Mode.ARC
+                    ? Math.min(yawLimit, MAX_YAW_RAD_S * scale) : yawLimit * scale;
             // At speed a sharp command can demand too much lateral acceleration before braking.
-            if (Math.abs(measuredForward) * yawLimit > lateralLimit) {
+            if (!direct && Math.abs(measuredForward) * yawLimit > lateralLimit) {
                 yawLimit = lateralLimit / Math.abs(measuredForward);
             }
             boolean tankPivot = tank && mode == Mode.ARC && Math.abs(wish.drive) == Math.abs(wish.turn);
-            boolean rolling = mode == Mode.ARC && !tankPivot;
-            if (rolling) {
+            // In Max use the full differential mix, normalizing the pair together
+            // when throttle plus turn would exceed the available wheel range.
+            boolean assistedArc = !direct && mode == Mode.ARC && !tankPivot;
+            if (assistedArc) {
                 // Map the whole steering stick onto the available turn rate at speed.
                 // A lateral acceleration constraint should not scale down throttle.
                 yawLimit = rollingYawLimit(forward, yawLimit);
                 if (!tank) yaw = wish.turn * yawLimit;
             }
             arcYawLimit = mode == Mode.ARC ? yawLimit : 0;
-            double feasible = rolling ? 1 : fit(forward, yaw, speed, yawLimit);
+            double feasible = assistedArc ? 1 : fit(forward, yaw, speed, yawLimit, direct);
             forward *= feasible;
             if (pivotChanged || Math.signum(targetYaw) != Math.signum(yaw)
                     || Math.abs(targetYaw - yaw * feasible) > YAW_CHANGE_RAD_S) {
@@ -222,7 +228,7 @@ final class DriveController {
             double corrected = targetYaw + yawCorrection(forward, dt);
             double outputScale = 1;
             limited = feasible < 1;
-            if (rolling) {
+            if (assistedArc) {
                 // Reserve just enough wheel speed for steering. At full stick the
                 // outside chain stays at full speed while the inside chain slows.
                 limited |= Math.abs(corrected) > yawLimit;
@@ -236,13 +242,20 @@ final class DriveController {
                 // A centred tank stick must stay stopped even when the yaw loop adds effort.
                 forward = corrected * Math.signum(wish.drive * wish.turn) * halfTrack;
             }
-            if (!rolling) outputScale = fit(forward, corrected, speed, yawLimit);
+            if (!assistedArc) outputScale = fit(forward, corrected, speed, yawLimit, direct);
             limited |= outputScale < 1;
             double differential = corrected * halfTrack;
             double nextLeft = (forward + differential) * outputScale;
             double nextRight = (forward - differential) * outputScale;
-            if (velocityMode == VelocityMode.SOFTWARE_PIDF && rolling
-                    && wish.gear == Gear.HIGH && !wish.precisionHeld && Math.abs(wish.drive) == 1) {
+            boolean fullRange = velocityMode == VelocityMode.SOFTWARE_PIDF && !wish.precisionHeld;
+            if (direct && fullRange && (outputScale < 1 || feasible < 1
+                    || Math.max(Math.abs(nextLeft), Math.abs(nextRight)) >= nominalWheelMps)) {
+                // Allow above-rated speed at full demand, preserving both the
+                // wheel ratio and a stationary pivot side. No acceleration step.
+                double factor = measuredScale(nextLeft, nextRight);
+                nextLeft *= factor;
+                nextRight *= factor;
+            } else if (fullRange && assistedArc && wish.gear == Gear.HIGH && Math.abs(wish.drive) == 1) {
                 // At full throttle keep asking for one acceleration step beyond
                 // the slower side's measured speed, even on a faster-than-rated run.
                 // Add the same amount to both sides to preserve the yaw correction.
@@ -254,9 +267,25 @@ final class DriveController {
                 nextLeft += extra;
                 nextRight += extra;
             }
-            ramp(nextLeft, nextRight, yawLimit, dt);
+            commandWheels(nextLeft, nextRight, yawLimit, dt, direct);
         } catch (RuntimeException error) {
             throw new IllegalStateException("Planning " + mode + ": " + error.getMessage(), error);
+        }
+    }
+
+    private double measuredScale(double leftRequest, double rightRequest) {
+        try {
+            // Called only for a pair with at least one full-scale request.
+            double l = leftRequest == 0 ? Double.POSITIVE_INFINITY
+                    : measuredMps[Wheel.BACK_LEFT.ordinal()] / leftRequest;
+            double r = rightRequest == 0 ? Double.POSITIVE_INFINITY
+                    : measuredMps[Wheel.BACK_RIGHT.ordinal()] / rightRequest;
+            double achieved = Math.min(l, r);
+            // Keep a positive speed error beyond nominal so encoder rounding
+            // cannot knock the slower side out of full-power matching.
+            return achieved > 1 ? achieved + SOFTWARE_MATCH_TOLERANCE_MPS / nominalWheelMps : 1;
+        } catch (RuntimeException error) {
+            throw new IllegalStateException("Full-speed matching failed", error);
         }
     }
 
@@ -290,9 +319,10 @@ final class DriveController {
     }
 
     /** Uniform scaling preserves the pivot point or the shape of the crab arc. */
-    private double fit(double forward, double yaw, double speed, double yawLimit) {
+    private double fit(double forward, double yaw, double speed, double yawLimit, boolean direct) {
         try {
             double peak = Math.abs(forward) + Math.abs(yaw) * build.trackM / 2;
+            if (direct) return peak > speed ? speed / peak : 1;
             double ratio = Math.max(1, Math.max(peak / speed, Math.abs(yaw) / yawLimit));
             return Math.min(1 / ratio, lateralScale(forward, yaw));
         } catch (RuntimeException error) {
@@ -389,9 +419,8 @@ final class DriveController {
         }
     }
 
-    // Brake a stopped or reversing side immediately. Interpolate moving sides
-    // together, preserving their ratio on the way into a pivot.
-    private void ramp(double nextLeft, double nextRight, double yawLimit, double dt) {
+    // The reversal interlock and encoder checks apply in every gear.
+    private void commandWheels(double nextLeft, double nextRight, double yawLimit, double dt, boolean direct) {
         try {
             boolean chain = build == Drivetrain.CHAIN_6WD;
             boolean holdLeft = left * nextLeft < 0 || (chain && waitForChain(Wheel.BACK_LEFT, left, nextLeft, dt));
@@ -402,14 +431,38 @@ final class DriveController {
                     && Math.min(Math.abs(nextLeft), Math.abs(nextRight)) >= CHAIN_REVERSAL_MAX_MPS) {
                 holdLeft = holdRight = true;
             }
-            if (holdLeft || holdRight || nextLeft == 0 || nextRight == 0) {
+            limited |= holdLeft || holdRight;
+            if (holdLeft) nextLeft = 0;
+            if (holdRight) nextRight = 0;
+            if (direct) {
+                // Publish immediately. No residual ramp power from the previous gear.
+                left = nextLeft;
+                right = nextRight;
+                leftFeedforward = rightFeedforward = 0;
+            } else {
+                ramp(nextLeft, nextRight, yawLimit, dt);
+            }
+            commandedYaw = (left - right) / build.trackM;
+            for (Wheel wheel : WHEELS) {
+                double tps = (wheel.left ? left : right) * build.ticksPerMetre[wheel.ordinal()];
+                if (!Double.isFinite(tps)) throw new IllegalStateException("Bad target on " + wheel);
+                targetTps[wheel.ordinal()] = tps;
+            }
+        } catch (RuntimeException error) {
+            throw new IllegalStateException("Wheel targets: " + error.getMessage(), error);
+        }
+    }
+
+    // Slow through High interpolate the moving sides together, preserving pivots.
+    private void ramp(double nextLeft, double nextRight, double yawLimit, double dt) {
+        try {
+            if (nextLeft == 0 || nextRight == 0) {
                 // With one side stopped, the wheel speed difference is the entire turn.
                 double cap = yawLimit * build.trackM;
-                nextLeft = holdLeft ? 0 : Math.copySign(Math.min(cap, Math.abs(nextLeft)), nextLeft);
-                nextRight = holdRight ? 0 : Math.copySign(Math.min(cap, Math.abs(nextRight)), nextRight);
+                nextLeft = Math.copySign(Math.min(cap, Math.abs(nextLeft)), nextLeft);
+                nextRight = Math.copySign(Math.min(cap, Math.abs(nextRight)), nextRight);
                 left = nextLeft == 0 ? 0 : Math.copySign(Math.min(cap, Math.abs(left)), left);
                 right = nextRight == 0 ? 0 : Math.copySign(Math.min(cap, Math.abs(right)), right);
-                limited |= holdLeft || holdRight;
             }
             double oldLeft = left, oldRight = right;
             double elapsed = Math.min(dt, MAX_RAMP_DT_S);
@@ -434,21 +487,17 @@ final class DriveController {
                 left = nextLeft;
                 right = nextRight;
             }
-            // A ramp between valid endpoints or a held chain can exceed the lateral limit.
-            double trim = lateralScale((left + right) / 2, (left - right) / build.trackM);
+            // A ramp can start outside the normal turn envelope after leaving Max.
+            double yaw = (left - right) / build.trackM;
+            double trim = lateralScale((left + right) / 2, yaw);
+            if (Math.abs(yaw) > maxYaw) trim = Math.min(trim, maxYaw / Math.abs(yaw));
             limited |= trim < 1;
             left *= trim;
             right *= trim;
             leftFeedforward = rampPower(Wheel.BACK_LEFT, oldLeft, left, nextLeft, elapsed);
             rightFeedforward = rampPower(Wheel.BACK_RIGHT, oldRight, right, nextRight, elapsed);
-            commandedYaw = (left - right) / build.trackM;
-            for (Wheel wheel : WHEELS) {
-                double tps = (wheel.left ? left : right) * build.ticksPerMetre[wheel.ordinal()];
-                if (!Double.isFinite(tps)) throw new IllegalStateException("Bad target on " + wheel);
-                targetTps[wheel.ordinal()] = tps;
-            }
         } catch (RuntimeException error) {
-            throw new IllegalStateException("Wheel targets: " + error.getMessage(), error);
+            throw new IllegalStateException("Wheel ramp failed", error);
         }
     }
 

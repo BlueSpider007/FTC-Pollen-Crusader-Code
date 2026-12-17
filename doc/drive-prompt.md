@@ -83,3 +83,11 @@ See the [motor controller choices](../CALIBRATION.md#motor-velocity-pidf) and [f
 > the centre of graivty is in between the two rear axles, also turning at high speed makes it slow down a lot
 
 See [launches, stops and fast turns](../CALIBRATION.md#launches-stops-and-fast-turns) and the [drive control loop](drive.md#control-loop).
+
+## Max gear
+
+> what are the acceleration limits in high gear?
+
+> add gear called max that has no limits
+
+See [Max gear](drive.md#max-gear) for the controls, bypassed limits and remaining interlocks.

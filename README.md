@@ -26,16 +26,18 @@ During **INIT**, tap **X** only if you need to switch between `CHAIN_6WD` and `R
 | Left stick up / down | Drive forward / reverse |
 | Right stick left / right | Steer or set the direction and speed of a pivot |
 | L3 (left stick click) | Hold for [assisted crab mode](CONTROLS.md#assisted-crab-mode). Left stick selects travel. Right stick steers the reference angle. |
-| X / Y | Tap X to shift down or Y to shift up |
+| X / Y | Shift down / up through Slow, Medium, High and Max. Release between taps. |
 | A | Hold for precision |
 | B | Stop, then release and centre both sticks to resume |
 | LT | Hold to spin about the centre of the middle axle |
 | LB / RB | Hold LB to pivot about the left middle tyre or RB for the right |
 | D-pad down | Hold for continuous steering without automatic pivot selection |
 
-The robot starts in **Medium**. Release both shift buttons between taps. The nominal full-stick speeds are **0.76 m/s** in Slow, **1.40 m/s** in Medium and **2.16 m/s** in High. With software PIDF, full forward or reverse in High can continue past the nominal 2,800 ticks/s in either direction when both motors have speed to spare. Load, battery and grip determine the actual speed. Use Slow and hold A for the first checks.
+The robot starts in **Medium**. Release both shift buttons between taps. The nominal full-stick speeds are **0.76 m/s** in Slow, **1.40 m/s** in Medium and **2.16 m/s** in High and Max. With software PIDF, full forward or reverse in High or Max can continue past the nominal 2,800 ticks/s in either direction when both motors have speed to spare. Load, battery and grip determine the actual speed. Use Slow and hold A for the first checks.
 
-**Turning at speed.** Keep the throttle up for a fast, wide arc. The outside chain can keep pulling at full power while the inside chain slows. Ease the throttle for a tighter corner. A hard reversal requests braking on the next control update, then waits for each chain to slow before applying opposite power.
+**Max gear** takes two separate taps of **Y** from Medium. Look for **MAX DIRECT** on the Driver Station. Tap **X** once to return to High. Max sends wheel targets immediately, bypassing acceleration, deceleration, chain take-up, balance and cornering limits. Both gears can reach full motor power. Start Max with centred sticks and use small inputs on a clear floor. Read the [Max checks](CALIBRATION.md#testing-max) before driving.
+
+**Turning at speed in High.** Keep the throttle up for a fast, wide arc. The outside chain can keep pulling at full power while the inside chain slows. Ease the throttle for a tighter corner. A hard reversal requests braking on the next control update, then waits for each chain to slow before applying opposite power.
 
 **Hold L3 and push left or right** to walk sideways along alternating forward and reverse arcs. A larger push asks for a wider swing and more speed. Full stick keeps the arcs going, with a target swing of up to 45° each way. Move the right stick horizontally to steer the pattern while moving. Centre both sticks before releasing L3. The nose and tail sweep out, so allow room around the whole chassis.
 
@@ -45,7 +47,7 @@ The robot starts in **Medium**. Release both shift buttons between taps. The nom
 
 `VELOCITY_MODE` in [DriveConstants.java](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/DriveConstants.java) selects **`SOFTWARE_PIDF`**. Both rear motors run in `RUN_WITHOUT_ENCODER`. Java reads each encoder with `getVelocity()` and adjusts `setPower()` independently. **Both encoder cables are required.** A `FULL` label means the controller has requested 100% power on that side.
 
-The controller targets a 10 ms update period and adds temporary power corrections during acceleration and braking. INIT shows **Loaded CG**. The estimated balance point is halfway between the middle and rear axles, 72 mm behind mid-frame. Confirm the [loaded balance](CALIBRATION.md#balance-and-stability) and [test launches, stops and rolling turns](CALIBRATION.md#launches-stops-and-fast-turns) before using High in a tight space.
+The controller targets a 10 ms update period. Slow through High use acceleration and braking feedforward during speed changes. INIT shows **Loaded CG**. The estimated balance point is halfway between the middle and rear axles, 72 mm behind mid-frame. Confirm the [loaded balance](CALIBRATION.md#balance-and-stability) and [test launches, stops and rolling turns](CALIBRATION.md#launches-stops-and-fast-turns) before using High in a tight space.
 
 The [software velocity tuning guide](CALIBRATION.md#software-velocity-pidf) walks through the starting gains, straight runs and full-power steering tests. To compare with the hub, use `VelocityMode.HUB_DEFAULT` for its existing gains or `VelocityMode.HUB_PIDF` for explicit hub gains. Rebuild and install after changing modes. The two hub modes use `RUN_USING_ENCODER`.
 

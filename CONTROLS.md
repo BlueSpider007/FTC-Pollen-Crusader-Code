@@ -23,7 +23,7 @@ Use **gamepad 1** with **Super_OpMode**. The default setup is the six-wheel chai
 | Hold **D-pad down** | Steer continuously without automatic pivot selection | `ARC=DPAD_DOWN` |
 | Hold **A** | Reduce travel and turning speed to 36% of the selected gear’s range | `precision=A` |
 | Tap **X** | Shift down one gear | `gearDown=X` |
-| Tap **Y** | Shift up one gear | `gearUp=Y` |
+| Tap **Y** | Shift up one gear, including High to Max | `gearUp=Y` |
 | Press **B** | Immediately request zero speed on both motors | `stop=B` |
 
 **Free buttons** include D-pad left, up and right, RT and R3 (right stick click). The former D-pad left and up commands duplicated LB on the chain drive. D-pad right and RT duplicated RB. Each chain sets the speed of three linked wheels together.
@@ -55,7 +55,7 @@ On the Driver Station, **Crab** shows sideways demand, zero and progress through
 
 **AUTO** is the default when you hold no mode button. Near zero forward speed, a turn request can select a centre spin. Near a stationary inside chain, it can select a side pivot. Otherwise the robot follows an arc. Hold D-pad down to keep continuous control of the arc.
 
-**Fast corners.** Hold the left stick forward and use right X for a wide, fast turn. Steering uses the turn rate available at the current speed. The outside chain can keep pulling at full power while the inside chain slows. Ease off the left stick for a tighter radius. In a rolling turn, **Arc** shows the yaw limit and estimated sideways acceleration at the axle. Use a manual pivot for a tight change of direction.
+**Fast corners in Slow through High.** Hold the left stick forward and use right X for a wide, fast turn. Steering uses the turn rate available at the current speed. The outside chain can keep pulling at full power while the inside chain slows. Ease off the left stick for a tighter radius. In a rolling turn, **Arc** shows the yaw limit and estimated sideways acceleration at the axle. Use a manual pivot for a tight change of direction.
 
 **Manual pivots** use LT, LB or RB. Squeeze LT at least halfway to engage it. Hold one button and steer to choose how fast and in which direction to turn. A pivot ignores the common forward input. For example, steer right while holding RB to drive the left chain forward and stop the right chain. Centre the sticks before releasing the pivot if you want to stop. On `REAR_GRIP`, the same three buttons select the rear axle midpoint or the corresponding rear tyre.
 
@@ -68,8 +68,15 @@ On the Driver Station, **Crab** shows sideways demand, zero and progress through
 | Slow | 35% | 0.76 m/s | 0.27 m/s |
 | Medium (default) | 65% | 1.40 m/s | 0.51 m/s |
 | High | 100% | 2.16 m/s | 0.78 m/s |
+| **Max** | **100% with immediate response** | 2.16 m/s | 0.78 m/s |
 
-**To request maximum straight speed**, select High, release A and the pivot and L3 controls, centre the steering and push fully forward or back. In tank layout, move both sticks together. With software PIDF the target can rise above 2,800 ticks/s when both chains can keep up. Full throttle can also use spare speed during a rolling turn. Easing off, pressing A or downshifting brings the target back through the ramp.
+**Max gear** is one tap of **Y** above High. From the default Medium, tap **Y**, release, then tap **Y** again. The display reads **MAX DIRECT**. Tap **X** to return to High.
+
+- Max sends the requested wheel speeds on the next control update. It skips acceleration, deceleration, chain take-up, balance, roller, yaw and lateral acceleration limits. Hold A to reduce the request to 36%. Response stays direct.
+- Use small steering inputs. At full forward and full right, AUTO can stop the right chain and drive the left at full power. LT can request full opposite wheel speeds. High is useful for wide turns at speed.
+- Both encoders, velocity PIDF, the chain reversal brake, B and fault stops stay active. L3 keeps the alternating arc pattern. [Test Max](CALIBRATION.md#testing-max) with space for the chassis to swing.
+
+**To request maximum straight speed**, select High or Max, release A and the pivot and L3 controls, centre the steering and push fully forward or back. In tank layout, move both sticks together. With software PIDF the target can rise above 2,800 ticks/s when both chains can keep up. Full throttle can also use spare speed during a rolling turn. Easing off or pressing A changes the target immediately in Max. Slow through High use the usual ramp.
 
 **Braking.** Neutral and B request zero power immediately. A hard reversal brakes first. The controller waits for the chains to slow before driving them the other way. A full straight reversal waits for both chains together. Allow for the robot to keep rolling while it brakes.
 
@@ -77,7 +84,7 @@ The Driver Station shows a **nominal** speed next to the gear. **Speed** gives t
 
 No button changes the [velocity controller](CALIBRATION.md#motor-velocity-pidf). Each motor keeps its two nominal 4:1 cartridges in every gear. The [gearbox and encoder calculations](doc/drive.md#motor-and-frame-data) give about 366.73 counts per turn of a 90 mm wheel with the current 1:1 chains.
 
-Release both shift buttons between taps. Holding a button gives one shift. Pressing X and Y together leaves the gear unchanged. Shifting stops at either end of the range. Drive speed ramps towards the new target. Neutral and B preserve the selected gear. Restarting the OpMode restores the configured starting gear.
+Release both shift buttons between taps. Holding a button gives one shift. Pressing X and Y together leaves the gear unchanged. Shifting stops at either end of the range. Entering Max applies the current sticks immediately. Neutral and B preserve the selected gear. Restarting the OpMode restores the configured starting gear.
 
 - Use only one of **L3**, **LT**, **LB**, **RB** and **D-pad down** at a time. Two mode buttons together produce **CONFLICT** and brake the drive. Release both and centre the sticks.
 - **B** takes priority over every driving mode. After a disconnect, reconnect gamepad 1 and centre the sticks. For **LOOP_GAP**, centre the sticks and investigate repeated delays.
@@ -88,7 +95,7 @@ Release both shift buttons between taps. Holding a button gives one shift. Press
 Edit [drivers-wish.properties](TeamCode/src/main/assets/drivers-wish.properties), then rebuild and deploy. The [tank example](doc/drivers-wish.example.properties) is an offline template. Copy its settings into the live file to change to two-stick tank control.
 
 - Set `layout` to `ARCADE` or `TANK`. Choose distinct axes from `LEFT_X`, `LEFT_Y`, `RIGHT_X` and `RIGHT_Y`. Prefix an axis with `-` to reverse it. Crab uses physical left X/Y and right X regardless of the ordinary layout.
-- Set `defaultTurn` to `AUTO` or `ARC`, and `startGear` to `SLOW`, `MEDIUM` or `HIGH`. The INIT selector is `hardware=X`. The same button can have a separate action after START.
+- Set `defaultTurn` to `AUTO` or `ARC`, and `startGear` to `SLOW`, `MEDIUM`, `HIGH` or `MAX`. The INIT selector is `hardware=X`. The same button can have a separate action after START.
 - Use `A`, `B`, `X`, `Y`, `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, `LEFT_BUMPER`, `RIGHT_BUMPER`, `LEFT_TRIGGER`, `RIGHT_TRIGGER`, `LEFT_STICK` or `RIGHT_STICK`. For example, `CRAB=RIGHT_STICK` would move activation to R3 while keeping travel on the left stick and steering on the right.
 - Keep each driving button unique. Use `NONE` to disable an optional binding and keep every key in the file. The stop button is required. Names are case-sensitive.
 - Tune `CRAB_*`, gear fractions, precision and the trigger threshold in [DriveConstants.java](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/DriveConstants.java). Follow the [calibration and PID tutorial](CALIBRATION.md) and [commissioning checklist](TODO.md).

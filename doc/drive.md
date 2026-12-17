@@ -41,7 +41,7 @@ The Robot Controller loads one file, [drivers-wish.properties](../TeamCode/src/m
 | `axis1`, `axis2` | Choose two distinct axes from `LEFT_X`, `LEFT_Y`, `RIGHT_X`, `RIGHT_Y`. A leading minus reverses the value. Stick up is negative on FTC gamepads. |
 | `defaultTurn` | `AUTO` assists when the sticks are near a pivot. `ARC` keeps the continuous drive/turn mix. |
 | `hardware` | Switch the drivetrain during INIT. |
-| `startGear` | Choose `SLOW`, `MEDIUM` or `HIGH`. |
+| `startGear` | Choose `SLOW`, `MEDIUM`, `HIGH` or `MAX`. |
 | `gearDown`, `gearUp` | After START, tap to shift by one step. |
 | `precision`, `stop` | Hold for fine control or a drive stop. The stop binding is required. |
 | `ARC`, `CENTER`, `LEFT_SIDE`, `RIGHT_SIDE` | Each button overrides the default while held. Release to return to the default. |
@@ -53,21 +53,33 @@ For conventional two-stick tank control, copy the settings from the [tank exampl
 
 ## Shift gears
 
-The default starting gear is **Medium**. Tap **X** to shift down or **Y** to shift up. You can shift while stationary, driving or turning. Holding a button gives one shift. Pressing both together leaves the gear unchanged. Release both before the next shift. Shifting past Slow or High keeps the current gear.
+The default starting gear is **Medium**. Tap **X** to shift down or **Y** to shift up. You can shift while stationary, driving or turning. Holding a button gives one shift. Pressing both together leaves the gear unchanged. Release both before the next shift. Shifting past Slow or Max keeps the current gear.
 
 | Gear | Share of free speed | Straight speed request | Straight target per side |
 | --- | ---: | ---: | ---: |
 | Slow | 35% | 0.76 m/s | 980 ticks/s |
 | Medium | 65% | 1.40 m/s | 1,820 ticks/s |
 | High | 100% | 2.16 m/s | 2,800 ticks/s |
+| Max | 100% direct | 2.16 m/s | 2,800 ticks/s |
 
-These are approximate full-stick targets with the current settings. The gear scales forward and turn requests before the motion limits and acceleration ramp. During a downshift the robot can briefly be above the new target as it slows. Hold **A** for precision to use 36% of the selected speed. The gear stays selected through neutral and B stops. Starting a new OpMode restores `startGear`.
+These are approximate full-stick targets with the current settings. Slow through High scale forward and turn requests before the motion limits and acceleration ramp. During a downshift the robot can briefly be above the new target as it slows. Hold **A** for precision to use 36% of the selected speed. The gear stays selected through neutral and B stops. Starting a new OpMode restores `startGear`.
 
-Change the fractions in `DriveConstants.Gear` and the buttons in the live file. The physical gearbox, 1:1 chains and encoder conversion stay the same in all three software gears.
+The enum order in `DriveConstants.Gear` sets the shift order. Edit the Slow and Medium fractions there and the buttons in the live file. The physical gearbox, 1:1 chains and encoder conversion stay the same in all four gears.
+
+## Max gear
+
+From Medium, tap **Y** twice with a release in between. **MAX DIRECT** appears on the Driver Station. Tap **X** once for High. Centre the sticks before first selecting Max because the current input applies immediately. See [testing Max](../CALIBRATION.md#testing-max).
+
+Max sends the mixed wheel requests directly to the selected velocity controller. It bypasses the acceleration and deceleration ramps, chain take-up, balance, lateral acceleration, roller speed and yaw caps. The controller clears ramp feedforward in Max. It restores the normal turn limits and ramps when you shift down.
+
+- In arcade, the starting mix is `left = drive + turn` and `right = drive − turn`. In tank, each stick sets its own side. If either magnitude exceeds one, the controller divides both by the larger magnitude. AUTO pivot selection, yaw correction and A precision still apply.
+- At full LT spin, both chains can run at full speed in opposite directions. The nominal yaw request is `2 × wheel speed / track`, about 13.58 rad/s with this geometry. A manual side pivot uses the full moving side and a stopped side. Actual yaw depends on load and grip.
+- At full wheel demand with software PIDF and A released, the controller can raise both goals above nominal in proportion to measured speed. It uses the smaller measured-to-requested ratio of the moving wheels and adds a small lead based on `SOFTWARE_MATCH_TOLERANCE_MPS`. A stationary pivot side stays at zero.
+- L3 starts the repeating arc immediately and retains the sweep geometry, steering and heading tracking. The chain brake before reversing, encoder checks, B, gamepad and timing stops stay active. Motor power stays within ±1. The `limited` flag in Max can still indicate wheel normalization, output saturation, speed matching or a reversal hold.
 
 ## Fast rolling turns
 
-At full throttle, use the right stick for a fast arc. Ease the throttle to turn more tightly. The outside chain can keep its full speed. The inside chain supplies the speed difference for steering. Hold D-pad down if you want to avoid AUTO snapping to a pivot at a lower throttle.
+In Slow through High, use the right stick for a fast arc at full throttle. Ease the throttle to turn more tightly. The outside chain can keep its full speed. The inside chain supplies the speed difference for steering. Hold D-pad down if you want to avoid AUTO snapping to a pivot at a lower throttle.
 
 In an arcade arc, the controller maps the full steering range to the yaw rate available at the current speed. It limits yaw using the measured speed and the estimated speed of the loaded centre of gravity. After yaw feedback it fits the largest requested forward speed that leaves enough wheel speed to turn.
 
@@ -114,7 +126,7 @@ fore/aft goal      = -half stroke × cos(p) after the first pass
 nominal phase rate = 2π × g / 1.70 seconds
 ```
 
-From rest at zero heading, the first pass starts halfway through the stroke and travels half as far. When resuming with L3 still held, the controller rejoins at the current nose angle. A direct left/right reversal switches the phase by half a cycle to keep the heading continuous at equal stick magnitude. Steering takes part of the yaw budget, so the phase can advance more slowly. The cycle ramps up over 0.12 s. If the previous heading error trails the sweep by more than 9°, the phase rate scales by `9° / lag`. This slows rotation and travel together until the nose catches up. Right X can steer zero at up to 120°/s in High before the steering and tracking limits. The yaw command anticipates changes in angular speed and corrects heading and rate errors. The common chassis yaw controller, acceleration limits and chain reversal rules still apply. The actual heading can overshoot the goal.
+From rest at zero heading, the first pass starts halfway through the stroke and travels half as far. When resuming with L3 still held, the controller rejoins at the current nose angle. A direct left/right reversal switches the phase by half a cycle to keep the heading continuous at equal stick magnitude. Steering takes part of the yaw budget, so the phase can advance more slowly. The cycle ramps up over 0.12 s in Slow through High. Max starts immediately. If the previous heading error trails the sweep by more than 9°, the phase rate scales by `9° / lag`. This slows rotation and travel together until the nose catches up. Right X can steer zero at up to 120°/s in High before the steering and tracking limits. The yaw command anticipates changes in angular speed and corrects heading and rate errors. The common chassis yaw controller, acceleration limits and chain reversal rules still apply. The actual heading can overshoot the goal.
 
 With left Y centred, the controller estimates fore/aft travel by projecting measured wheel speed onto the steered reference. It bounds that estimate to twice the current half stroke and corrects drift towards the planned path. Centring left X resets this estimate. Intentional left Y travel disables that correction and adds a forward or reverse component. The estimate cannot measure sideways displacement. Verify the [swept area and progress on tiles](../CALIBRATION.md#crab-walk-and-clearance).
 
@@ -137,7 +149,7 @@ High nominal speed            = min(2800 / ticks per metre for each side)
 High nominal motor target     = 2800 ticks/s on both sides at nominal rollout
 ```
 
-High uses the full nominal free speed as a reference. If the measured left and right rollout differ, the side needing more counts per metre sets the shared reference. The other side receives the corresponding lower ticks/s target for the same ground speed. Load, battery voltage and grip determine what the robot can actually sustain.
+High and Max use the full nominal free speed as a reference. If the measured left and right rollout differ, the side needing more counts per metre sets the shared reference. The other side receives the corresponding lower ticks/s target for the same ground speed. Load, battery voltage and grip determine what the robot can actually sustain.
 
 **Full throttle** in `SOFTWARE_PIDF` uses the available speed beyond the nominal reference in High with A released and full forward or reverse. It applies on straights and rolling arcs. When both sides approach their nominal targets, the controller looks at how much faster each chain is moving than its target. It takes the smaller signed difference, adds one acceleration step and, if positive, increases both targets by that amount before ramping. This keeps the planned yaw correction while allowing full power above the nominal rating. A lower gear, partial throttle or precision returns to the ordinary ramp. Hub modes use the nominal targets.
 
@@ -174,6 +186,8 @@ All three choices need both encoders. The hub and Java gain units differ. See th
 
 ## Control loop
 
+Steps 5–7 describe the motion limits for Slow through High. [Max](#max-gear) uses the direct wheel mix in their place.
+
 1. Read velocity and position from one bulk sample per hub. Match the [encoder connector](https://ftc-docs.firstinspires.org/en/latest/control_hard_compon/rc_components/hub/ports/ch-ports.html) to the associated motor.
 2. Convert measured speeds to metres per second. Each build has one velocity reading per side. The previous working OpMode's direction settings and negative SDK forward sign are applied once at the hardware boundary. Driver telemetry uses positive forward, positive clockwise.
 3. With track `T`, forward speed `v` and yaw rate `w`, the ideal speeds are `left = v + w × T/2` and `right = v - w × T/2`. A right pivot uses `v = w × T/2`. A left pivot changes the sign of that offset. A centre spin uses `v = 0`.
@@ -182,13 +196,13 @@ All three choices need both encoders. The hub and Java gain units differ. See th
 6. Give [rolling turns](#fast-rolling-turns) room for steering while keeping throttle. Scale both sides together for pivots, a stationary tank stick and crab arcs so their geometry stays intact. Check acceleration at the loaded centre of gravity before and after ramping. With speed `v` at the pivot axle and yaw `w`, the steady-turn estimate is `abs(w) × hypot(v − w × cgRight, w × (cgForward − pivotForward))`. The limit is the smaller of 3.5 m/s² and the lateral static estimate.
 7. Choose a ramp rate per moving side, up to 7.5 m/s² for acceleration and 10 m/s² for slowing. On `CHAIN_6WD`, take up slack at up to 3.5 m/s² below 0.070 m/s. Interpolate both sides by the same fraction. The static acceleration estimate is `gravity × margin × distance to the loaded edge / height`. Use the rear edge for positive acceleration and the front edge for negative acceleration. Apply it to translation at the axle midpoint so a centre spin can accelerate both sides in opposite directions. In software mode, the planner can catch up to speed the encoders already report. The model assumes both end axles can support the machine. Check for rocking and lift under load.
 8. Send zero on the first update that requests a stopped or reversing side. A reversing chain keeps braking while its opposing speed exceeds `min(CHAIN_REVERSAL_MAX_MPS, max(CHAIN_TAKEUP_MPS, CHAIN_REVERSAL_RATIO × abs(request)))`. For a strong straight reversal wait for both chains, even if one slows earlier. A chain above the threshold that fails to halve its speed within `FAULT_TIME_S` triggers a stop. Neutral, B and faults bypass the ramp.
-9. Convert each side speed to motor ticks/s using its own rollout. In High the nominal straight request is 2.16 m/s. Centre spins on `CHAIN_6WD` can request about 5.90 rad/s with the estimated 144 mm roller arm. The longer roller arm on `REAR_GRIP` limits spins to 2.95 rad/s.
-10. In software mode, check the last motor outputs once both encoders confirm motion in the requested common direction. If a motor has reached full power and falls short, subtract its shortfall in m/s from the opposite side’s speed magnitude, stopping at zero. The reduction can grow by one wheel acceleration step per sample and clears when no longer needed. This keeps a late encoder sample from cutting the other chain’s power abruptly. If both sides are at full power, only compensate when the shortfalls differ by more than `SOFTWARE_MATCH_TOLERANCE_MPS`. Matched motors can stay at full power together. The adjustment leaves spins and stopped-side pivots unchanged.
-11. Each software loop combines speed feedforward with temporary acceleration or braking effort. When the final goal is trimmed, it retains the original speed feedforward only within the available integral range. P acts on the final speed error. I builds near the goal and can unwind through saturation. D uses filtered measured acceleration. It limits the result to the requested direction and at most 100% power. A zero goal clears all stored effort. The telemetry, log and encoder watchdog use each motor’s final velocity goal. The chassis ramp keeps its own plan so a power shortfall cannot become an unintended steering command on the next sample.
+9. Convert each side speed to motor ticks/s using its own rollout. In High and Max the nominal straight request is 2.16 m/s. In High, centre spins on `CHAIN_6WD` can request about 5.90 rad/s with the estimated 144 mm roller arm. The longer roller arm on `REAR_GRIP` limits spins to 2.95 rad/s.
+10. In software mode, check the last motor outputs once both encoders confirm motion in the requested common direction. If a motor has reached full power and falls short, subtract its shortfall in m/s from the opposite side’s speed magnitude, stopping at zero. The reduction grows at up to `SOFTWARE_MATCH_RATE_MPS2` and clears when no longer needed. This setting only smooths the correction for unequal motor loads. This keeps a late encoder sample from cutting the other chain’s power abruptly. If both sides are at full power, only compensate when the shortfalls differ by more than `SOFTWARE_MATCH_TOLERANCE_MPS`. Matched motors can stay at full power together. The adjustment leaves spins and stopped-side pivots unchanged.
+11. Each software loop uses speed feedforward and, during a ramp, temporary acceleration or braking effort. When the final goal is trimmed, it retains the original speed feedforward only within the available integral range. P acts on the final speed error. I builds near the goal and can unwind through saturation. D uses filtered measured acceleration. It limits the result to the requested direction and at most 100% power. A zero goal clears all stored effort. The telemetry, log and encoder watchdog use each motor’s final velocity goal. The chassis ramp keeps its own plan so a power shortfall cannot become an unintended steering command on the next sample.
 
 ## Read the Driver Station
 
-During INIT, check hardware, controls, encoder position, feedback source and geometry. Check **Motor mode** against the selected velocity controller. L PIDF and R PIDF show the Java coefficients in software mode, or the algorithm and P, I, D, F read back from each hub port when available. Expect two motor rows on `CHAIN_6WD`, a 1.00:1 chain ratio and approximately 366.73 ticks per middle wheel turn. The pivot axle distance is measured from the rear axle. **Loaded CG** gives the modelled forward, right and height coordinates in millimetres from mid-frame at floor level. The displayed yaw ceiling is the physical model limit before gear, precision or motion limits. During driving the display refreshes about ten times per second while the drive targets a 10 ms loop.
+During INIT, check hardware, controls, encoder position, feedback source and geometry. Check **Motor mode** against the selected velocity controller. L PIDF and R PIDF show the Java coefficients in software mode, or the algorithm and P, I, D, F read back from each hub port when available. Expect two motor rows on `CHAIN_6WD`, a 1.00:1 chain ratio and approximately 366.73 ticks per middle wheel turn. The pivot axle distance is measured from the rear axle. **Loaded CG** gives the modelled forward, right and height coordinates in millimetres from mid-frame at floor level. The displayed yaw rate is the nominal centre spin request for the starting gear before precision and feedback. During driving the display refreshes about ten times per second while the drive targets a 10 ms loop.
 
 | Display | Interpretation |
 | --- | --- |
@@ -197,7 +211,7 @@ During INIT, check hardware, controls, encoder position, feedback source and geo
 | Driver | Selected build, stick layout, shaped throttle and steering |
 | Pivot | Requested and effective mode outside crab |
 | Crab | Shaped sideways command, steered zero in degrees and phase of the repeating arc |
-| Arc | In ordinary ARC, yaw limit and estimated lateral acceleration at the pivot axle. In pure sideways crab, estimated fore/aft displacement of the axle midpoint in mm. |
+| Arc | In ARC, the yaw limit or Max full-mix reference and estimated lateral acceleration at the pivot axle. In pure sideways crab, estimated fore/aft displacement of the axle midpoint in mm. |
 | Heading deg | Moving goal, actual angle and wrapped error relative to the direction at L3 engagement |
 | Speed / Encoder yaw | Measured forward speed, feedback source, velocity mode and encoder yaw for comparison when the IMU is active |
 | Power | Signed motor commands in software mode. FULL marks ±1 on the corresponding side. |
