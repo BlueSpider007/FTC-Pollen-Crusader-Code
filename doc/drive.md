@@ -1,6 +1,6 @@
 # Pollen Crusader drive guide
 
-Use the [quick start and control table](../README.md) at the Driver Station. Use [TODO.md](../TODO.md) to record the remaining hardware checks. The [TeamCode source map](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/readme.md) lists the Java files. The [original request and updates](drive-prompt.md) record the hardware changes.
+Use the [quick start](../README.md) and [full gamepad controls](../CONTROLS.md) at the Driver Station. Follow the [calibration and PID tutorial](../CALIBRATION.md) and record the remaining hardware checks in [TODO.md](../TODO.md). The [TeamCode source map](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/readme.md) lists the Java files. The [original request and updates](drive-prompt.md) record the hardware changes.
 
 ## Current wheel layout
 
@@ -18,97 +18,112 @@ Each rear motor has one encoder and drives three wheels on the same side. The mi
                   REAR
 ```
 
-## Select the robot and driver
+## Select the drivetrain
 
-Every INIT starts with the main driver file. The first entry in `INIT_DRIVETRAINS` sets `DEFAULT_DRIVETRAIN` in [DriveConstants.java](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/DriveConstants.java). Connect gamepad 1, release the buttons and check **Hardware** and **Profile** on the Driver Station.
+Connect gamepad 1, release the buttons and check **Hardware** on the Driver Station. The default in [DriveConstants.java](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/DriveConstants.java) is `CHAIN_6WD`. Both builds use rear left `CH_Motor_02` and rear right `CH_Motor_03`.
 
-| Selection | Driven hardware | Turning behaviour |
-| --- | --- | --- |
-| **CHAIN_6WD** (default) | Rear left `CH_Motor_02` and rear right `CH_Motor_03` drive both chains | Each chain drives an omni, a thin traction wheel and another omni. The middle axle sets the turn centre. |
-| **REAR_GRIP** | Same motors on the previous four-wheel chassis | Grip wheels set the turn centre on the rear axle. The front omnis roll freely and the nose swings out. |
-| **FOUR_OMNI** (opt-in) | The rear pair plus front left `CH_Motor_00` and front right `CH_Motor_01` | Opposite side speeds request a spin about the chassis centre. Both axles can slide sideways. |
+| Selection | Turning behaviour |
+| --- | --- |
+| **CHAIN_6WD** | Each chain drives an omni, a thin traction wheel and another omni. The middle axle sets the turn centre. |
+| **REAR_GRIP** | Grip wheels set the turn centre on the rear axle. The front omnis roll freely and the nose swings out. |
 
-- Tap **X** during INIT to switch between `CHAIN_6WD` and `REAR_GRIP`. Both use only ports 02 and 03. Changing the model changes the geometry and limits. It cannot disengage a chain.
-- To restore the older independent four-motor option, add `Drivetrain.FOUR_OMNI` to `INIT_DRIVETRAINS` and rebuild. Keep it off the list when front ports have other uses. A missing or duplicate device rejects the switch and leaves the previous selection active. A configured name alone cannot prove a motor or encoder is plugged in.
-- Tap **Y** during INIT to switch between the main and practice profiles. Release the buttons between selections. Hardware and profile changes are independent and lock at START. Changing the compiled default changes the next INIT.
-- Start with all wheels clear, both sticks centred and the practice profile. Check one side at a time at low speed. On the floor, leave space for both ends of the chassis to swing.
+- Tap **X** during INIT to switch between the builds. Choose the one that matches the physical robot. The choice sets geometry and speed limits. It cannot disengage a chain.
+- Start with all wheels clear and both sticks centred. After START the hardware choice locks. Release X and Y, then tap **X** to shift down to Slow. Check each side at low speed. On the floor, leave space for both ends of the chassis to swing.
 - Press **B** for an immediate zero-speed request. Release B and return both sticks to centre before resuming. Use the Driver Station STOP to end the OpMode.
 
 ## Edit the driver's controls
 
-Open [drivers-wish.properties](../TeamCode/src/main/assets/drivers-wish.properties) for normal use or [drivers-wish.example.properties](../TeamCode/src/main/assets/drivers-wish.example.properties) for the practice test. Both ship inside the APK. Save, rebuild and deploy, then check the selected profile at INIT. No files need to be copied onto the hub separately.
+The Robot Controller loads one file, [drivers-wish.properties](../TeamCode/src/main/assets/drivers-wish.properties). The default layout is arcade. Save, rebuild and deploy after changing it. The APK includes the live file.
 
 | Setting | Accepted values and effect |
 | --- | --- |
 | `layout` | `ARCADE` uses axis 1 for forward and axis 2 for clockwise turn. `TANK` uses axis 1 for the left wheels and axis 2 for the right wheels. |
 | `axis1`, `axis2` | Choose two distinct axes from `LEFT_X`, `LEFT_Y`, `RIGHT_X`, `RIGHT_Y`. A leading minus reverses the value. Stick up is negative on FTC gamepads. |
 | `defaultTurn` | `AUTO` assists when the sticks are near a pivot. `ARC` keeps the continuous drive/turn mix. |
-| `profile`, `hardware` | INIT-only selection buttons. |
-| `startGear` | Starting speed range for this profile. Choose `SLOW`, `MEDIUM` or `HIGH`. |
+| `hardware` | Switch the drivetrain during INIT. |
+| `startGear` | Choose `SLOW`, `MEDIUM` or `HIGH`. |
 | `gearDown`, `gearUp` | After START, tap to shift by one step. |
 | `precision`, `stop` | Hold for fine control or a drive stop. The stop binding is required. |
-| `ARC`, `CENTER`, `LEFT_SIDE`, `RIGHT_SIDE`, `FRONT_LEFT`, `FRONT_RIGHT`, `BACK_LEFT`, `BACK_RIGHT` | Each button overrides the default while held. Release to return to the default. |
+| `ARC`, `CENTER`, `LEFT_SIDE`, `RIGHT_SIDE` | Each button overrides the default while held. Release to return to the default. |
+| `CRAB` | Hold L3 (`LEFT_STICK`) for alternating arcs with left X. Left Y adds travel and right X rotates zero in either layout. |
 
-Use `A`, `B`, `X`, `Y`, `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, `LEFT_BUMPER`, `RIGHT_BUMPER`, `LEFT_TRIGGER`, `RIGHT_TRIGGER`, `LEFT_STICK` or `RIGHT_STICK`. Stick buttons mean clicks. Triggers engage at `TRIGGER_THRESHOLD`. Use `NONE` to disable an optional button. Each button can have one INIT action and one driving action. Keep every setting, including disabled ones. Names are case-sensitive. Both files are checked at INIT.
+Use `A`, `B`, `X`, `Y`, `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, `LEFT_BUMPER`, `RIGHT_BUMPER`, `LEFT_TRIGGER`, `RIGHT_TRIGGER`, `LEFT_STICK` or `RIGHT_STICK`. Stick buttons mean clicks. Triggers engage at `TRIGGER_THRESHOLD`. Use `NONE` to disable an optional button. Each button can have one INIT action and one driving action. Keep every setting, including disabled ones. Names are case-sensitive. The file is checked at INIT.
 
-To try conventional two-stick tank control at normal speed, change just these lines in the main file. The practice file has its own reduced wheel-speed cap.
-
-```properties
-layout=TANK
-axis1=-LEFT_Y
-axis2=-RIGHT_Y
-defaultTurn=ARC
-```
-
-In tank mode, move the sticks equally for straight driving, move them in opposite directions to spin, or centre one stick to stop that side. The controller applies deadband and blends linear and cubic response before mixing the sticks. The practice wheel cap is 35% and precision multiplies the current cap by 36%.
+For conventional two-stick tank control, copy the settings from the [tank example](drivers-wish.example.properties) into the live file. The example stays in the documentation folder. Move both sticks equally for straight driving, move them in opposite directions to spin, or centre one stick to stop that side. The controller applies deadband and blends linear and cubic response before mixing the sticks.
 
 ## Shift gears
 
-Both driver files start in **Medium**. After START, centre the sticks and release X and Y. Tap **X** to shift down or **Y** to shift up. You can shift while stationary, driving or turning. Holding a button gives one shift. Pressing both together leaves the gear unchanged. Release both before the next shift. Shifting past Slow or High keeps the current gear.
+The default starting gear is **Medium**. Tap **X** to shift down or **Y** to shift up. You can shift while stationary, driving or turning. Holding a button gives one shift. Pressing both together leaves the gear unchanged. Release both before the next shift. Shifting past Slow or High keeps the current gear.
 
-| Gear | Profile speed | Main straight target per side | Practice straight target per side |
+| Gear | Share of free speed | Straight speed request | Straight target per side |
 | --- | ---: | ---: | ---: |
-| Slow | 35% | 784 ticks/s | 274 ticks/s |
-| Medium | 65% | 1,456 ticks/s | 510 ticks/s |
-| High | 100% | 2,240 ticks/s | 784 ticks/s |
+| Slow | 35% | 0.76 m/s | 980 ticks/s |
+| Medium | 65% | 1.40 m/s | 1,820 ticks/s |
+| High | 100% | 2.16 m/s | 2,800 ticks/s |
 
-These are approximate full-stick targets with the current settings. High uses the full configured speed for the profile. The gear scales forward and turn requests before the motion limits and acceleration ramp. During a downshift the robot can briefly be above the new target as it slows. Hold precision to reduce the selected speed temporarily. The gear stays selected through neutral and B stops. Starting a new OpMode restores `startGear`.
+These are approximate full-stick targets with the current settings. The gear scales forward and turn requests before the motion limits and acceleration ramp. During a downshift the robot can briefly be above the new target as it slows. Hold **A** for precision to use 36% of the selected speed. The gear stays selected through neutral and B stops. Starting a new OpMode restores `startGear`.
 
-Change the fractions in `DriveConstants.Gear` and the buttons in each driver file. The physical gearbox, 1:1 chains and encoder conversion stay the same in all three software gears.
+Change the fractions in `DriveConstants.Gear` and the buttons in the live file. The physical gearbox, 1:1 chains and encoder conversion stay the same in all three software gears.
 
 ## How pivots work
 
-Manual pivot buttons select a point, but the steering input controls rotation. In arcade use right X. In tank use the difference between the two sticks. The common forward component is ignored during a manual pivot. Releasing the button restores the current stick mix, so centre the sticks first if you want to stop.
+Hold one pivot button and steer to choose the direction and speed of rotation. In arcade use the horizontal axis of the right stick. In tank use the difference between the two sticks. The controller ignores the common forward component during a manual pivot. Releasing the button restores the current stick mix, so centre the sticks first if you want to stop.
 
-| Request | Six-wheel chain | Rear grip | Four powered omnis |
+| Control | Request | Six-wheel chain | Rear grip |
 | --- | --- | --- | --- |
-| `CENTER` | Equal and opposite chain speeds about the middle axle midpoint | Spin about rear axle midpoint | Spin about nominal frame centre |
-| `LEFT_SIDE` or `RIGHT_SIDE` | Stop that chain and pivot about its middle tyre | Stop that rear wheel | Stop both wheels on that side |
-| A specific corner | Use the middle tyre on that side. The display shows the resolved side. | Use the rear wheel on that side | Brake the selected corner. When both inner targets reach zero, let its same-side partner coast. |
-| `ARC` | Continuous throttle and steering | Same | Same |
+| LT | `CENTER` | Spin about the middle axle midpoint | Spin about the rear axle midpoint |
+| LB | `LEFT_SIDE` | Stop the left chain and pivot about the left middle tyre | Stop the left rear wheel |
+| RB | `RIGHT_SIDE` | Stop the right chain and pivot about the right middle tyre | Stop the right rear wheel |
+| D-pad down | `ARC` | Continuous throttle and steering | Same |
 
-In both profiles, hold **LB** for the left middle tyre, **RB** for the right middle tyre or **LT** for a centre spin on `CHAIN_6WD`. For example, steer right in Main while holding **RB** to stop the right chain and drive the left chain forward. With **LB** held, steering right stops the left chain and reverses the right chain. With **LT** held, steering right drives the chains in opposite directions for a clockwise spin.
+For example, steer right while holding **RB** to stop the right chain and drive the left chain forward. With **LB** held, steering right stops the left chain and reverses the right chain. With **LT** held, steering right drives the chains in opposite directions for a clockwise spin.
 
-For corner requests, hold D-pad left or right for the front pair or **RT** for the rear right. The rear-left button is D-pad up in Main and **A** in Practice.
-
-In **AUTO**, the controller compares forward speed with half the requested left/right speed difference. Near zero forward speed it chooses a centre spin. Near a stopped inner side it chooses that side as the pivot. Otherwise it keeps a continuous arc. Separate entry and exit bands reduce mode chatter. In four-omni precision driving, a low-speed side pivot favours the front corner when driving forward and the back corner in reverse. Hold the ARC key to bypass automatic selection.
+In **AUTO**, the controller compares forward speed with half the requested left/right speed difference. Near zero forward speed it chooses a centre spin. Near a stopped inner side it chooses that side as the pivot. Otherwise it keeps a continuous arc. Separate entry and exit bands reduce mode chatter. Hold D-pad down to bypass automatic selection.
 
 **Physical limit.** All six wheels face forward. Each chain sets one longitudinal speed, including when that speed is zero. The end rollers move passively. They cannot command a strafe or anchor an individual corner. On a stationary chain the middle tyre can stay planted while the two end omnis roll sideways. Slip, tread loading and contact with the field affect the actual pivot. See [REV's omni wheel description](https://www.revrobotics.com/DUO-Omni-Wheels/) and [wheel kinematics in Modern Robotics](https://modernrobotics.northwestern.edu/nu-gm-book-resource/13-2-omnidirectional-wheeled-mobile-robots-part-1-of-2/).
 
-## Motor and frame data
+## Assisted crab mode
 
-The [REV HD Hex specifications](https://docs.revrobotics.com/duo-build/motion/motors/hd-hex-motor) give 28 counts per motor revolution and 6,000 RPM unloaded. The nominal two-stage motor assembly is 405 g. The [REV UltraPlanetary cartridge table](https://docs.revrobotics.com/rev-crossover-products/ultraplanetary/cartridge-details) gives the tooth ratios. Keep the fractions in code so rounding does not accumulate.
+Hold **L3** to take the current heading as zero. Left X requests sideways travel. Right X rotates zero while the pattern runs. Releasing the right stick leaves zero where you steered it. Both layouts use the same [crab controls](../CONTROLS.md#assisted-crab-mode).
+
+[CrabDrive.java](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/CrabDrive.java) combines two movements. For right travel the nose swings right during a forward pass and left during the reverse pass. Over a cycle the two sideways components add. The fore/aft components approximately cancel. Left travel mirrors the pattern. Full sideways stick repeats the cycle continuously.
+
+For a fixed zero and pure horizontal input, let `u` be the square root of the absolute shaped sideways command, `g` the square root of the gear and precision scale, and `p` the phase of the cycle.
 
 ```text
-motor turns per output turn   = (76 / 21) × (68 / 13) = 18.93040293
+swing              = 45° × u
+half stroke        = 90 mm × u × g
+heading goal       = zero + sign(left X) × swing × sin(p)
+fore/aft goal      = -half stroke × cos(p) after the first pass
+nominal phase rate = 2π × g / 2.20 seconds
+```
+
+From rest at zero heading, the first pass starts halfway through the stroke and travels half as far. When resuming with L3 still held, the controller rejoins at the current nose angle. A direct left/right reversal switches the phase by half a cycle to keep the heading continuous at equal stick magnitude. Steering takes part of the yaw budget, so the phase can advance more slowly. A short ramp smooths the start. The yaw command anticipates changes in angular speed and corrects heading and rate errors. The common chassis yaw controller, acceleration limits and chain reversal rules still apply. The actual heading can overshoot the goal.
+
+With left Y centred, the controller estimates fore/aft travel by projecting measured wheel speed onto the steered reference. It bounds that estimate to twice the current half stroke and corrects drift towards the planned path. Centring left X resets this estimate. Intentional left Y travel disables that correction and adds a forward or reverse component. The estimate cannot measure sideways displacement. Verify the [swept area and progress on tiles](../CALIBRATION.md#crab-walk-and-clearance).
+
+The IMU supplies heading changes across the ±180° wrap. Losing it switches to integrated encoder yaw from the last known heading. Wheel slip can make this drift. Centre both sticks to brake without a return turn. Holding L3 keeps the steered zero even while stopped. Release L3 to restore ordinary steering. A fresh press sets a new reference.
+
+## Motor and frame data
+
+The [REV HD Hex specifications](https://docs.revrobotics.com/duo-build/motion/motors/hd-hex-motor) give 28 counts per motor revolution and 6,000 RPM unloaded. The code estimates 405 g per installed motor assembly. Weigh the actual two-cartridge units for the balance model. Each motor now has two nominal 4:1 cartridges. The [REV UltraPlanetary cartridge table](https://docs.revrobotics.com/rev-crossover-products/ultraplanetary/cartridge-details) gives the actual ratio of 76:21 for each REV-41-1602 cartridge. Keep the fractions in code so rounding does not accumulate.
+
+```text
+motor turns per output turn   = (76 / 21) × (76 / 21) ≈ 13.09750567
 ticks per rear shaft turn     = 28 × gearbox ratio × external ratio
 ticks per centre wheel turn   = ticks per rear shaft turn × centre chain ratio
-                              = 530.05128 with both additional ratios at 1
+                              ≈ 366.73016 with both additional ratios at 1
 ticks per metre               = ticks per centre wheel turn / (π × diameter × side scale)
-                              ≈ 1874.67 at 90 mm with scale = 1
+                              ≈ 1297.04 at 90 mm with scale = 1
 free ticks per second         = 28 × 6000 / 60 = 2800
-usable ticks per second       = 2800 × 0.80 = 2240
+High nominal speed            = min(2800 / ticks per metre for each side)
+                              ≈ 2.159 m/s at nominal rollout
+High nominal motor target     = 2800 ticks/s on both sides at nominal rollout
 ```
+
+High uses the full nominal free speed as a reference. If the measured left and right rollout differ, the side needing more counts per metre sets the shared reference. The other side receives the corresponding lower ticks/s target for the same ground speed. Load, battery voltage and grip determine what the robot can actually sustain.
+
+**Maximum straight speed** applies in `SOFTWARE_PIDF` with High, full forward or reverse, no steering, A released and normal arc driving. When both sides approach their nominal targets, the controller looks at how much faster each chain is moving than its target. It takes the smaller signed difference, adds one acceleration step and, if positive, increases both targets by that amount before ramping. This keeps the planned yaw correction while allowing full power above the nominal rating. The speed ramp also handles the transition back to a turn or lower gear. Hub modes use the nominal targets.
 
 `EXTERNAL_RATIO` is gearbox output turns per rear shaft turn, assumed 1.0. `CHAIN_CENTRE_RATIO` and `CHAIN_FRONT_RATIO` are rear shaft turns per revolution of the named wheel. For one stage use driven teeth divided by driving teeth. The team confirmed all sprockets are equal, so both chain ratios are 1.0. Three wheels on one side travel the same distance together. The count per metre stays the same as for one wheel. See [REV's sprocket ratios](https://docs.revrobotics.com/duo-build/motion/sprockets-and-chain) and [encoder conversion guide](https://docs.revrobotics.com/duo-control/hello-robot-java/part-3/autonomous-navigation-onbot/converting-encoder-ticks-to-a-distance).
 
@@ -125,51 +140,68 @@ rear to centre axle   = (13 - 4) × 16 = 144 mm if the middle shaft uses hole 13
 driven track          = 248 + 2 × measured wheel offset
 ```
 
-Count `CENTRE_SHAFT_HOLE` from the rear. The middle location is an estimate. Track is the spacing between the two middle contact patches. The 35 mm offsets in the file give **318 mm as an estimate**. To calibrate a side, measure the distance rolled across several full centre tyre turns under load. Divide by the number of turns and by the nominal circumference. Enter the results in `LEFT_CHAIN_SCALE` and `RIGHT_CHAIN_SCALE`. The older builds have their own scales.
+Count `CENTRE_SHAFT_HOLE` from the rear. The middle location is an estimate. Track is the spacing between the two middle contact patches. The 35 mm offsets in the file give **318 mm as an estimate**. To calibrate a side, measure the distance rolled across several full centre tyre turns under load. Divide by the number of turns and by the nominal circumference. Enter the results in `LEFT_CHAIN_SCALE` and `RIGHT_CHAIN_SCALE`. The rear grip build has its own scales.
 
-The centre of gravity is measured from the centre of the outer wheel contact rectangle at floor height. Positive axes point forward, right and up. The code combines the chassis and installed drive motors by mass. Both two-motor builds put the motor group at the rear. Include chains and extra wheels in the chassis mass. The four-motor build assumes a symmetric motor group. The rearward bias is known qualitatively. The mass, precise offsets and height are estimates.
+The centre of gravity is measured from the centre of the outer wheel contact rectangle at floor height. Positive axes point forward, right and up. The code combines the chassis and installed drive motors by mass. Both builds put the two motors at the rear. Include chains and extra wheels in the chassis mass. The rearward bias is known qualitatively. The mass, precise offsets and height are estimates.
 
 If you weigh the **whole** robot, enter that mass and its measured centre in `CHASSIS_*` and set `EACH_MOTOR_KG` to zero to avoid counting the motors twice. With all contact points level, multiply each axle load by its signed distance from mid-frame, sum the three products and divide by total load. Include the middle axle load in the total even if its distance is zero. Use the same weighted average with left and right tread positions for lateral balance.
 
+## Motor control modes
+
+`VELOCITY_MODE` in [DriveConstants.java](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/DriveConstants.java) selects the controller at build time. The same choice applies to both chassis configurations.
+
+- **`SOFTWARE_PIDF` is selected.** The hub runs in `RUN_WITHOUT_ENCODER`. Java reads signed `getVelocity()` on each rear motor, evaluates its own [velocity PIDF loop](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/VelocityPidf.java) and writes `setPower()` every cycle. Left and right have independent gains, integral and filter state. Even the stop path uses only power commands in this mode.
+- **`HUB_DEFAULT`** uses `RUN_USING_ENCODER` and `setVelocity(ticksPerSecond)`. The hub controls the two ports using their existing gains.
+- **`HUB_PIDF`** also uses `RUN_USING_ENCODER` and `setVelocity()`. It writes one set of REV gains to both ports during setup.
+
+All three choices need both encoders. The hub and Java gain units differ. See the [velocity PIDF tutorial](../CALIBRATION.md#motor-velocity-pidf) and FTC’s [motor mode guide](https://ftc-docs.firstinspires.org/en/latest/tech_tips/tech-tips/tech-tip-motor-modes/tech-tip-motor-modes.html).
+
 ## Control loop
 
-1. Read one bulk sample per hub. Each powered motor uses `DcMotorEx`, `RUN_USING_ENCODER` and signed `setVelocity(ticksPerSecond)`. The hub adjusts each port independently. FTC describes the [encoder modes and velocity control](https://ftc-docs.firstinspires.org/en/latest/tech_tips/tech-tips/tech-tip-motor-modes/tech-tip-motor-modes.html). Match the [encoder connector](https://ftc-docs.firstinspires.org/en/latest/control_hard_compon/rc_components/hub/ports/ch-ports.html) to the associated motor.
-2. Convert measured speeds to metres per second. The chain build has one velocity reading per side. Only `FOUR_OMNI` averages two motor readings per side. The previous working OpMode's direction settings and negative SDK forward sign are applied once at the hardware boundary. Driver telemetry uses positive forward, positive clockwise.
+1. Read velocity and position from one bulk sample per hub. Match the [encoder connector](https://ftc-docs.firstinspires.org/en/latest/control_hard_compon/rc_components/hub/ports/ch-ports.html) to the associated motor.
+2. Convert measured speeds to metres per second. Each build has one velocity reading per side. The previous working OpMode's direction settings and negative SDK forward sign are applied once at the hardware boundary. Driver telemetry uses positive forward, positive clockwise.
 3. With track `T`, forward speed `v` and yaw rate `w`, the ideal speeds are `left = v + w × T/2` and `right = v - w × T/2`. A right pivot uses `v = w × T/2`. A left pivot changes the sign of that offset. A centre spin uses `v = 0`.
 4. Estimate clockwise yaw as `(left - right) / T`. With a verified IMU, the controller uses the negative of the FTC Z rate instead. It filters the measured rate, applies proportional and bounded integral correction, and differentiates the measurement to avoid a spike when the driver changes the target. The integral waits for the target to settle and resets on stops, reversals, large target changes and mode changes. There is no position hold at neutral.
 5. Limit yaw using wheel speed, roller speed, measured forward speed and an estimated acceleration budget. The fastest roller travels sideways at `abs(w) × distance from the pivot axle to the farther end axle`. With a centred traction axle that distance is 144 mm, compared with 288 mm on `REAR_GRIP`. A centre axle offset increases the distance on one end.
 6. Scale both sides together to preserve the turn shape. The controller checks centripetal acceleration at the loaded centre of gravity before and after the speed ramp. Static tipping limits use `gravity × margin × distance to the nearest support edge / height` along each axis. This assumes both end axles support the chassis. Check for rocking or wheel lift on the real frame. These estimates cannot guarantee traction or prevent a tip.
-7. On `CHAIN_6WD`, limit acceleration from rest to `CHAIN_TAKEUP_ACCEL_MPS2` (1.5 m/s²) below `CHAIN_TAKEUP_MPS` (0.10 m/s). Interpolate both sides by the same fraction. Send a zero-speed target on a reversing side before taking up slack in the opposite direction. This controls the command, and the actual shaft can still be moving. Neutral, stop and faults bypass the ramp.
-8. Convert each side speed to motor ticks/s using its own rollout. In High the main profile's ceilings are about 1.195 m/s straight ahead and 5.0 rad/s for a centre spin on `CHAIN_6WD`. The old rear-axle spin is limited to 2.95 rad/s. Actual performance depends on load, battery, chain condition and surface.
+7. On `CHAIN_6WD`, limit acceleration from rest to `CHAIN_TAKEUP_ACCEL_MPS2` (1.5 m/s²) below `CHAIN_TAKEUP_MPS` (0.10 m/s). Interpolate both sides by the same fraction. Send a zero-speed target on a reversing side before taking up slack in the opposite direction. Continue braking that side if its measured speed still opposes the request and exceeds both the take-up speed and `CHAIN_REVERSAL_RATIO` times the requested speed. The other side stays within the turn limit. A chain that fails to slow within `FAULT_TIME_S` triggers a stop. Neutral, stop and faults bypass the ramp.
+8. Convert each side speed to motor ticks/s using its own rollout. In High the nominal straight request is 2.16 m/s. Centre spins on `CHAIN_6WD` can request 5.0 rad/s. The longer roller arm on `REAR_GRIP` limits spins to 2.95 rad/s.
+9. In software mode, check the last motor outputs when both sides drive in the same direction. If a motor has reached full power and falls short, subtract its shortfall in m/s from the opposite side’s speed magnitude, stopping at zero. This helps keep the planned speed difference through a rolling turn. If both sides are at full power, only compensate when the shortfalls differ by more than `SOFTWARE_MATCH_TOLERANCE_MPS`. Matched motors can stay at full power together. The adjustment leaves spins and stopped-side pivots unchanged.
+10. Each software loop adds feedforward, proportional error and bounded integral effort, then subtracts a filtered acceleration term. It limits the result to the requested direction and at most 100% power. A zero goal clears all stored effort. The telemetry, log and encoder watchdog use each motor’s final velocity goal. The chassis ramp keeps its own plan so a power shortfall cannot become an unintended steering command on the next sample.
 
 ## Read the Driver Station
 
-During INIT, check hardware, profile, encoder position, feedback source and geometry. Expect two motor rows on `CHAIN_6WD`, a 1.00:1 chain ratio and approximately 530.05 ticks per middle wheel turn. The pivot axle distance is measured from the rear axle. The displayed yaw ceiling is the physical model limit before practice, precision or motion limits. During driving the display refreshes about ten times per second while the drive targets a 15 ms loop.
+During INIT, check hardware, controls, encoder position, feedback source and geometry. Check **Motor mode** against the selected velocity controller. L PIDF and R PIDF show the Java coefficients in software mode, or the algorithm and P, I, D, F read back from each hub port when available. Expect two motor rows on `CHAIN_6WD`, a 1.00:1 chain ratio and approximately 366.73 ticks per middle wheel turn. The pivot axle distance is measured from the rear axle. The displayed yaw ceiling is the physical model limit before gear, precision or motion limits. During driving the display refreshes about ten times per second while the drive targets a 15 ms loop.
 
 | Display | Interpretation |
 | --- | --- |
-| Drive | Controller state, elapsed time and last loop interval |
-| Gear | Selected gear, precision indication, combined percentage of full drive speed and wheel speed target cap |
+| Drive | Controller state, limiting or ramping, elapsed time and last loop interval |
+| Gear | Selected gear, precision indication, combined percentage and nominal full-stick speed |
 | Driver | Selected build, stick layout, shaped throttle and steering |
-| Pivot | Requested mode, effective mode and whether the controller is limiting or ramping |
-| Yaw | Feasible goal, wheel command after feedback and ramping, measured rate in rad/s |
-| LEFT_CHAIN and RIGHT_CHAIN | Target, measured and target minus measured in ticks/s, followed by cumulative signed rear encoder position in ticks. Only the four-motor build uses FLOAT for a corner assist. |
+| Pivot | Requested and effective mode outside crab |
+| Crab | Shaped sideways command, steered zero in degrees and phase of the repeating arc |
+| Arc | Estimated fore/aft displacement of the pivot axle midpoint in mm during pure sideways travel |
+| Heading deg | Moving goal, actual angle and wrapped error relative to the direction at L3 engagement |
+| Speed / Encoder yaw | Measured forward speed, feedback source, velocity mode and encoder yaw for comparison when the IMU is active |
+| Power | Signed motor commands in software mode. FULL marks ±1 on the corresponding side. |
+| Yaw | Feasible goal, chassis command after feedback and ramping but before motor compensation, measured rate in rad/s |
+| LEFT_CHAIN and RIGHT_CHAIN | Target, measured and target minus measured in ticks/s, followed by cumulative signed rear encoder position in ticks. |
 
-These **simulated steady commands** use the initial geometry and main profile after the ramp. Check signs before comparing magnitudes. With real feedback, the numbers can change.
+Check the signs on both chains first. For approximate straight-line targets, see [Shift gears](#shift-gears). These directions assume the controls are held until the ramp settles.
 
-| CHAIN_6WD request | Medium left / right (ticks/s) | High left / right (ticks/s) |
-| --- | ---: | ---: |
-| Full straight forward | +1456 / +1456 | +2240 / +2240 |
-| Full clockwise centre spin | +969 / −969 | +1490 / −1490 |
-| Full clockwise right pivot | +1456 / 0 | +2193 / 0 |
-| Full clockwise left pivot | 0 / −1456 | 0 / −2193 |
+| CHAIN_6WD request | Left chain | Right chain |
+| --- | --- | --- |
+| Straight forward | Forward (+) | Forward (+) |
+| Clockwise centre spin | Forward (+) | Reverse (−) |
+| Clockwise right pivot | Forward (+) | Stopped |
+| Clockwise left pivot | Stopped | Reverse (−) |
 
 ### If motion stops
 
 | Driver Station indication | Action |
 | --- | --- |
 | CENTRE_STICKS or READY | Return both sticks to neutral to arm. A held manual pivot also needs steering. |
-| STOP_HELD, NO GAMEPAD or CONFLICT | Release stop, reconnect gamepad 1 or release simultaneous pivot buttons. Centre the sticks. |
+| STOP_HELD, NO GAMEPAD or CONFLICT | Release stop, reconnect gamepad 1 or release conflicting mode buttons. Centre the sticks. |
 | LOOP_GAP | A sample interval exceeded 250 ms or was invalid. Centre the sticks and investigate repeated delays. |
 | Switch rejected | Verify the selected layout and missing or duplicate name. The last valid layout stays active. |
 | DRIVE STOPPED | Stop and inspect the named motor, cable, calibration or driver file. Reinitialize after fixing the fault. See the Robot Controller log under `PollenDrive`. |
@@ -180,16 +212,18 @@ Java `try/catch` blocks add context to errors. The OpMode closes the hardware be
 
 ## Tune in this order
 
-1. Confirm hardware, wheel signs, counts, rollout, track and balance in [TODO.md](../TODO.md). Test the practice profile on a clear floor. Check each direction and every stop before increasing speed.
-2. Choose a straight speed both motors can maintain on a partly discharged battery. If measured velocity consistently falls short, reduce `USABLE_RPM_FRACTION` or `MAX_WHEEL_MPS`. Investigate a large error on one chain mechanically first.
-3. Leave `OVERRIDE_HUB_PIDF` off until you have measurements for the installed motors. Use [FTC's coefficient guide](https://ftc-docs.firstinspires.org/en/latest/programming_resources/shared/pid_coefficients/pid-coefficients.html) for the hub. If overriding, start with measured feedforward and small P. Add I only for sustained residual error and D only if useful. Keep a log of original gains and change one variable at a time.
+Use [CALIBRATION.md](../CALIBRATION.md) for a step-by-step PIDF and yaw tuning procedure, controls for repeatable test runs, optional CSV logging and a results sheet. The [offline viewer](../tools/drive-trace.html) plots the logs and computes interval errors.
+
+1. Confirm hardware, wheel signs, counts, rollout, track and balance in [TODO.md](../TODO.md). Test in Slow on a clear floor. Check each direction and every stop before increasing speed.
+2. Record attainable steady speeds, left and right power, speed errors and stopping distance. Check mechanical drag and rollout first. Compare fresh and partly discharged batteries under the same payload. Reaching full output leaves no extra power for feedback.
+3. [Tune the software velocity loops](../CALIBRATION.md#software-velocity-pidf) at moderate speeds. Fit feedforward separately for each side, then P, I for persistent error and D only if useful. For a hub comparison, follow the [hub procedure](../CALIBRATION.md#hub-velocity-pidf). Repeat straight, reverse, gentle turn and downshift tests in the intended mode.
 4. The Control Hub IMU is enabled with the [FTC default device name](https://ftc-docs.firstinspires.org/en/latest/programming_resources/imu/imu.html) `imu`. The [REV mounting convention](https://docs.revrobotics.com/duo-control/sensors/i2c/imu/orientating-the-imu) uses the logo face and USB edge. The current settings assume logo **UP** and USB **LEFT** as viewed from the robot facing forward. At INIT, check **Hub mount** and **Feedback**. Gently turn the robot clockwise by hand and check for a positive IMU rate. If the display reports encoder fallback, check the device name and hub configuration. During driving, compare encoder yaw with the IMU reading. A consistent scale error can indicate an incorrect track or rollout. The IMU measures actual rotation but cannot locate the pivot.
 5. Increase acceleration and turn limits gradually. Repeat the same left and right quarter-turns, rolling arcs and reversals. Record turn time, stopping error and chatter. Reduce yaw P or I for oscillation or overshoot. Reduce D or increase filtering for noisy readings. Keep the fastest repeatable setting that still stops where the driver intends.
 
 ## Repeat the checks
 
-- `./tools/test-drive.sh` needs a JDK and a POSIX shell. It validates both actual driver files, then checks gear shifts, pivots, chain reversals, ramp limits, simulated motor lag, failed sensors, timing gaps and 30,000 changing samples per build. It accepts remapped controls.
+- `./tools/test-drive.sh` needs a JDK and a POSIX shell. It validates the controls file, then checks gear shifts, pivots, chain reversals, ramp limits, software velocity tracking under uneven load, full-power steering, four-cycle arc trajectories, steering zero, telemetry rows, failed sensors, timing gaps and 30,000 changing samples per build. It accepts remapped controls.
 - `./gradlew :TeamCode:assembleDebug` builds the Android app. Use the Gradle JDK from Android Studio and an installed Android SDK.
-- `./tools/test-drive.sh --sdk` adds motor port tests after the first Android build. Set `ANDROID_HOME` if your SDK is outside `~/Android/Sdk`. The script reads the cached FTC libraries with `unzip` and uses in-memory motors to exercise name lookup, hardware switching, signed velocity, brake behaviour and cleanup after a failed write.
+- `./tools/test-drive.sh --sdk` adds motor port tests after the first Android build. Set `ANDROID_HOME` if your SDK is outside `~/Android/Sdk`. The script reads the cached FTC libraries with `unzip` and uses in-memory motors to exercise name lookup, hardware switching, signed velocity and power, all three motor modes, PIDF readback, simulated IMU signs, brake behaviour and cleanup after a failed write.
 
 These checks do not drive a robot. Only testing the physical build can establish gains and speed limits for a particular surface.

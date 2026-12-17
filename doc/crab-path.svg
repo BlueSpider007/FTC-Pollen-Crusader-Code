@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="457" viewBox="0 0 960 457" role="img" aria-labelledby="title description">
+<title id="title">Simulated sideways walk with the left stick fully right</title>
+<desc id="description">Moving along a series of alternating forward and reverse arcs, the axle midpoint advances 741 mm right over three cycles and travels up to 100 mm fore and aft. Dark arrows indicate the direction of the nose.</desc>
+<rect width="960" height="457" fill="#fafcfe" rx="12"/>
+<g font-family="DejaVu Sans, sans-serif" fill="#193246">
+<text x="34" y="39" font-size="24" font-weight="bold">Full right in crab mode</text>
+<text x="34" y="68" font-size="16">Simulated path of the middle axle midpoint · High gear · Zero held fixed · 55 ms motor lag</text>
+<g font-size="15" text-anchor="middle" fill="#374f64">
+<path d="M100 97V347" stroke="#d7e3ed"/>
+<text x="100" y="368">0</text>
+<path d="M200 97V347" stroke="#d7e3ed"/>
+<text x="200" y="368">100</text>
+<path d="M300 97V347" stroke="#d7e3ed"/>
+<text x="300" y="368">200</text>
+<path d="M400 97V347" stroke="#d7e3ed"/>
+<text x="400" y="368">300</text>
+<path d="M500 97V347" stroke="#d7e3ed"/>
+<text x="500" y="368">400</text>
+<path d="M600 97V347" stroke="#d7e3ed"/>
+<text x="600" y="368">500</text>
+<path d="M700 97V347" stroke="#d7e3ed"/>
+<text x="700" y="368">600</text>
+<path d="M800 97V347" stroke="#d7e3ed"/>
+<text x="800" y="368">700</text>
+<path d="M900 97V347" stroke="#d7e3ed"/>
+<text x="900" y="368">800</text>
+<path d="M90 122H912" stroke="#c6d6e5" stroke-dasharray="4 4"/>
+<text x="79" text-anchor="end" y="127">+100</text>
+<path d="M90 222H912" stroke="#90a5b6" stroke-dasharray="4 4"/>
+<text x="79" text-anchor="end" y="227">0</text>
+<path d="M90 322H912" stroke="#c6d6e5" stroke-dasharray="4 4"/>
+<text x="79" text-anchor="end" y="327">-100</text>
+<text font-size="16" transform="translate(22,222) rotate(-90)">Fore / aft (mm)</text>
+<text x="500" y="395" font-size="16">Travel to the right (mm)</text>
+</g>
+<polyline points="100,222 100,222 100,222 100,221.9 100,221.7 100.1,221 100.4,219.8 101,217.8 102.2,215.1 103.9,211.8 106.3,207.9 109.4,203.5 113.2,198.7 117.7,193.4 122.6,187.8 127.9,181.8 133.4,175.6 138.6,169.4 143.6,163.1 148,157 151.7,151.1 154.7,145.7 156.9,140.8 158.4,136.6 159.4,133 159.8,130.3 160,128.4 159.9,127.3 159.9,127" fill="none" stroke="#1261A0" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="159.9" cy="127" r="4.3" fill="white" stroke="#1261A0" stroke-width="2.5"/>
+<polyline points="159.9,127 160,127.6 160.6,129.4 161.8,132.7 164.1,137.3 167.5,143.2 172.2,150.2 178.2,158.2 185.9,167.3 195,177.5 205.4,188.6 216.7,200.4 228.5,212.8 240.3,225.5 251.5,238.4 261.8,251.2 270.8,263.6 278.3,275.3 284.2,286.1 288.5,295.8 291.4,304.1 293.1,310.9 293.9,316.1 294.1,319.7 294,321.6 294,321.9" fill="none" stroke="#BF4708" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="9 6"/>
+<circle cx="294" cy="321.9" r="4.3" fill="white" stroke="#BF4708" stroke-width="2.5"/>
+<polyline points="294,321.9 294.2,321.1 294.9,318.7 296.5,314.8 299.1,309.6 303,303.1 308.2,295.6 314.8,287.1 323,277.4 332.7,266.7 343.5,255.2 355.1,243.1 367.1,230.4 379,217.4 390.2,204.4 400.3,191.5 409.1,179.1 416.3,167.4 422,156.5 426.1,146.8 428.8,138.6 430.3,132.1 431,127.2 431.1,124 431,122.4 431,122.3" fill="none" stroke="#1261A0" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="431" cy="122.3" r="4.3" fill="white" stroke="#1261A0" stroke-width="2.5"/>
+<polyline points="431,122.3 431.1,122.9 431.8,125.1 433.2,128.8 435.7,133.9 439.5,140.3 444.6,147.8 451.1,156.3 459.2,165.9 468.7,176.5 479.3,188 490.8,200.1 502.7,212.6 514.6,225.6 525.8,238.6 536,251.4 544.9,263.9 552.3,275.6 558.1,286.5 562.3,296.2 565.1,304.5 566.7,311.2 567.4,316.2 567.6,319.7 567.5,321.4 567.4,321.6" fill="none" stroke="#BF4708" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="9 6"/>
+<circle cx="567.4" cy="321.6" r="4.3" fill="white" stroke="#BF4708" stroke-width="2.5"/>
+<polyline points="567.4,321.6 567.7,320.6 568.5,318.1 570.2,314.1 572.9,308.7 576.9,302.2 582.2,294.6 588.9,286.2 597.2,276.5 607,265.8 618,254.2 629.7,241.9 641.8,229.2 653.6,216.2 664.8,203.1 674.8,190.3 683.4,177.9 690.5,166.3 695.9,155.8 699.7,146.4 702.2,138.5 703.6,132.1 704.2,127.4 704.3,124.3 704.2,122.9 704.2,122.8" fill="none" stroke="#1261A0" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="704.2" cy="122.8" r="4.3" fill="white" stroke="#1261A0" stroke-width="2.5"/>
+<polyline points="704.2,122.8 704.3,123.6 705.1,125.9 706.6,129.7 709.2,134.9 713.1,141.4 718.2,148.9 724.8,157.4 733,167 742.6,177.7 753.4,189.2 765.1,201.3 777,214 788.8,226.9 800,239.9 810.1,252.8 818.9,265.1 826.1,276.8 831.8,287.7 835.9,297.4 838.6,305.6 840.1,312.1 840.7,317 840.8,320.2 840.8,321.7" fill="none" stroke="#BF4708" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="9 6"/>
+<circle cx="840.8" cy="321.7" r="4.3" fill="white" stroke="#BF4708" stroke-width="2.5"/>
+<g transform="translate(244.1 229.8) rotate(-41.5)"><circle r="5" fill="#142f43" stroke="white" stroke-width="1.5"/><path d="M0 -3V-26" stroke="#142f43" stroke-width="2.8"/><path d="M0 -36L-7 -23H7Z" fill="#142f43"/></g>
+<g transform="translate(379 217.4) rotate(41.6)"><circle r="5" fill="#142f43" stroke="white" stroke-width="1.5"/><path d="M0 -3V-26" stroke="#142f43" stroke-width="2.8"/><path d="M0 -36L-7 -23H7Z" fill="#142f43"/></g>
+<g transform="translate(518.4 229.9) rotate(-41.2)"><circle r="5" fill="#142f43" stroke="white" stroke-width="1.5"/><path d="M0 -3V-26" stroke="#142f43" stroke-width="2.8"/><path d="M0 -36L-7 -23H7Z" fill="#142f43"/></g>
+<g transform="translate(653.6 216.2) rotate(41.5)"><circle r="5" fill="#142f43" stroke="white" stroke-width="1.5"/><path d="M0 -3V-26" stroke="#142f43" stroke-width="2.8"/><path d="M0 -36L-7 -23H7Z" fill="#142f43"/></g>
+<g transform="translate(788.8 226.9) rotate(-41.6)"><circle r="5" fill="#142f43" stroke="white" stroke-width="1.5"/><path d="M0 -3V-26" stroke="#142f43" stroke-width="2.8"/><path d="M0 -36L-7 -23H7Z" fill="#142f43"/></g>
+<g transform="translate(100 222) rotate(0)"><circle r="5" fill="#142f43" stroke="white" stroke-width="1.5"/><path d="M0 -3V-26" stroke="#142f43" stroke-width="2.8"/><path d="M0 -36L-7 -23H7Z" fill="#142f43"/></g>
+<text x="92" y="246" font-size="14">Start</text>
+<text x="858" y="313" font-size="14">End</text>
+<path d="M133 428h46" stroke="#1261A0" stroke-width="5.5" stroke-linecap="round"/>
+<path d="M352 428h46" stroke="#BF4708" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="9 6"/>
+<text x="193" y="434" font-size="16">Forward pass</text>
+<text x="412" y="434" font-size="16">Reverse pass</text>
+<g transform="translate(600 428) rotate(90)"><circle r="5" fill="#142f43" stroke="white" stroke-width="1.5"/><path d="M0 -3V-26" stroke="#142f43" stroke-width="2.8"/><path d="M0 -36L-7 -23H7Z" fill="#142f43"/></g>
+<text x="651" y="434" font-size="16">Direction of the nose</text>
+</g>
+</svg>

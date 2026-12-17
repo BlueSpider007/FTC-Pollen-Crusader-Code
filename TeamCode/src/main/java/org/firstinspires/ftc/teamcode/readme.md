@@ -1,17 +1,24 @@
 # Pollen Crusader TeamCode
 
-Start at [the project README](../../../../../../../../README.md) for the controls, hardware map and build instructions. The [drive guide](../../../../../../../../doc/drive.md) explains the controller and tuning procedure.
+Start at [the project README](../../../../../../../../README.md) for the hardware map and build instructions. The [gamepad guide](../../../../../../../../CONTROLS.md) covers every control. The [calibration tutorial](../../../../../../../../CALIBRATION.md) covers field measurements, PID tuning and logging. The [drive guide](../../../../../../../../doc/drive.md) explains the controller and tuning procedure.
 
 | File | Responsibility |
 | --- | --- |
 | [Super_OpMode.java](Super_OpMode.java) | Registered TeleOp, gamepad snapshot, INIT selection, timing and Driver Station telemetry |
 | [DriveConstants.java](DriveConstants.java) | Motor ports, gearbox and chain ratios, axle geometry, per-side rollout, mass, gains and limits |
-| [DriversWish.java](DriversWish.java) | Validates the driver files, shapes axes, handles gear shifts and resolves held buttons |
+| [DriversWish.java](DriversWish.java) | Validates the controls file, shapes axes, handles gear shifts and resolves held buttons |
 | [DriveController.java](DriveController.java) | Resolves pivots, limits speed through transitions and chain reversals, corrects yaw and checks encoder feedback |
-| [DriveHardware.java](DriveHardware.java) | Maps active motors, reads encoders and optional IMU, applies motor targets and stops on exit |
+| [CrabDrive.java](CrabDrive.java) | Plans alternating forward and reverse arcs, tracks the heading and steers the zero angle |
+| [VelocityPidf.java](VelocityPidf.java) | Converts a single motor’s speed error into signed power with feedforward, bounded integration and filtered derivative |
+| [DriveTrace.java](DriveTrace.java) | Logs optional encoder, yaw, heading, velocity mode, software power and integral samples |
+| [DriveHardware.java](DriveHardware.java) | Maps active motors, reads encoders and optional IMU, applies velocity or power and stops on exit |
 
-Edit the [main driver file](../../../../../assets/drivers-wish.properties) or [practice driver file](../../../../../assets/drivers-wish.example.properties) to remap the controller. INIT defaults to `CHAIN_6WD` and the main profile. Both choices lock at START. Then X shifts down and Y shifts up. Set `startGear` in each file and tune the speed fractions in `DriveConstants.Gear`.
+Edit [drivers-wish.properties](../../../../../assets/drivers-wish.properties) to remap the controller or set `startGear`. The app loads only this file. To use the [tank example](../../../../../../../../doc/drivers-wish.example.properties), copy its settings into the live file, rebuild and deploy. Tune the speed fractions in `DriveConstants.Gear`.
 
-Each rear motor drives three linked wheels. The `Wheel` enum names motor locations. Only `BACK_LEFT` and `BACK_RIGHT` have encoder readings in this build. The pivot axle is the middle pair of traction tyres. The first entry in `INIT_DRIVETRAINS` sets the default and X cycles the list.
+Both drivetrains use the two rear motors, `BACK_LEFT` and `BACK_RIGHT`. Each has two nominal 4:1 cartridges for a combined reduction of about 13.098:1. During INIT, X switches between `CHAIN_6WD` (default) and `REAR_GRIP`. After START, X shifts down and Y shifts up. On the chain drive, hold LT to turn about the middle axle midpoint or LB and RB individually to pivot about the corresponding middle tyre.
+
+The selected `VELOCITY_MODE` is `SOFTWARE_PIDF`. Java reads `getVelocity()` and writes `setPower()` in `RUN_WITHOUT_ENCODER`. See [motor tuning](../../../../../../../../CALIBRATION.md#motor-velocity-pidf) for the separate Java and hub gains. Full straight High can exceed `nominalWheelMps` when both chains keep up. `DriveController.motorGoalTps()` gives the final reference after adjustment for a saturated chain.
+
+Hold L3 to walk sideways with left X. Left Y adds forward or reverse travel. Right X rotates the reference during that press. The `CRAB_*` settings in `DriveConstants.java` tune assisted crab mode.
 
 Run [the laptop checks](../../../../../../../../tools/test-drive.sh) after changes and work through [TODO.md](../../../../../../../../TODO.md) on the robot. Keep new team OpModes in this package. The SDK's [samples](../../../../../../../../FtcRobotController/src/main/java/org/firstinspires/ftc/robotcontroller/external/samples) live in a separate module.

@@ -14,41 +14,42 @@ import java.util.Random;
 
 import static org.firstinspires.ftc.teamcode.DriveConstants.*;
 import static org.firstinspires.ftc.teamcode.DriversWish.Button;
+import static org.firstinspires.ftc.teamcode.DriversWish.Layout;
 import static org.firstinspires.ftc.teamcode.DriversWish.Mode;
 
 /** Dependency-free host tests. Run with tools/test-drive.sh, which enables Java assertions. */
 public final class DriveChecks {
-    private static final Path ASSETS = Paths.get("TeamCode/src/main/assets");
+    private static final Path DRIVER = Paths.get("TeamCode/src/main/assets", DRIVER_FILE);
     private static final double DT = LOOP_MS / 1000.0;
     private final DriveController drive;
     private final Drivetrain build;
     private final int left = Wheel.BACK_LEFT.ordinal();
     private final int right = Wheel.BACK_RIGHT.ordinal();
     private final double[] measured = new double[WHEELS.length];
-    private final DriversWish main, practice;
+    private final DriversWish main, tank;
 
     private DriveChecks(Drivetrain build) throws IOException {
         try {
             this.build = build;
-            drive = new DriveController(build);
+            drive = new DriveController(build, VELOCITY_MODE);
             // Use known axes for the motion tests even if a driver changes their layout.
-            main = fixture(false);
-            practice = fixture(true);
+            main = fixture(Layout.ARCADE);
+            tank = fixture(Layout.TANK);
         } catch (IOException error) {
-            throw new IOException("Could not read the packaged profiles", error);
+            throw new IOException("Could not read the driver settings", error);
         }
     }
 
-    private static DriversWish fixture(boolean practice) throws IOException {
-        try (InputStream file = Files.newInputStream(ASSETS.resolve(practice ? PRACTICE_FILE : DRIVER_FILE))) {
+    static DriversWish fixture(Layout layout) throws IOException {
+        try (InputStream file = Files.newInputStream(DRIVER)) {
             Properties values = new Properties();
             values.load(file);
-            values.setProperty("layout", practice ? "TANK" : "ARCADE");
-            values.setProperty("defaultTurn", practice ? "ARC" : "AUTO");
+            values.setProperty("layout", layout.name());
+            values.setProperty("defaultTurn", layout == Layout.TANK ? "ARC" : "AUTO");
             values.setProperty("axis1", "-LEFT_Y");
-            values.setProperty("axis2", practice ? "-RIGHT_Y" : "RIGHT_X");
+            values.setProperty("axis2", layout == Layout.TANK ? "-RIGHT_Y" : "RIGHT_X");
             // Exercise the full envelope even if the driver starts in a lower gear.
-            // Actual bindings are checked separately. Motion tests set pivot modes directly.
+            // Actual bindings are checked separately. Use known keys for the crab and conflict tests.
             values.setProperty("startGear", "HIGH");
             values.setProperty("gearDown", "X");
             values.setProperty("gearUp", "Y");
@@ -57,9 +58,11 @@ public final class DriveChecks {
             for (Mode mode : Mode.values()) {
                 if (mode != Mode.AUTO) values.setProperty(mode.name(), "NONE");
             }
+            values.setProperty("CRAB", "LEFT_STICK");
+            values.setProperty("CENTER", "LEFT_TRIGGER");
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             values.store(out, null);
-            return new DriversWish(new ByteArrayInputStream(out.toByteArray()), practice);
+            return new DriversWish(new ByteArrayInputStream(out.toByteArray()));
         } catch (IOException error) {
             throw new IOException("Cannot create test controls", error);
         }
@@ -68,16 +71,21 @@ public final class DriveChecks {
     public static void main(String[] args) throws IOException {
         try {
             if (!DriveChecks.class.desiredAssertionStatus()) throw new IllegalStateException("Use java -ea");
-            checkBindings(DRIVER_FILE, false);
-            checkBindings(PRACTICE_FILE, true);
-            new DriveChecks(DEFAULT_DRIVETRAIN).profiles();
+            checkBindings(DRIVER);
+            checkBindings(Paths.get("doc/drivers-wish.example.properties"));
+            new DriveChecks(DEFAULT_DRIVETRAIN).layouts();
+            new DriveChecks(DEFAULT_DRIVETRAIN).trace();
             new DriveChecks(Drivetrain.CHAIN_6WD).chainDrive();
+            new DriveChecks(Drivetrain.CHAIN_6WD).chainBrake();
             for (Drivetrain build : Drivetrain.values()) {
                 new DriveChecks(build).interlocks();
                 new DriveChecks(build).gears();
                 new DriveChecks(build).wheelSpeeds();
                 new DriveChecks(build).manualPivots();
                 new DriveChecks(build).autoPivots();
+                new DriveChecks(build).crabControls();
+                new DriveChecks(build).crabTransitions();
+                new DriveChecks(build).crabMotion();
                 new DriveChecks(build).feedback();
                 new DriveChecks(build).faults();
                 new DriveChecks(build).stress();
@@ -88,12 +96,13 @@ public final class DriveChecks {
         }
     }
 
-    private static void checkBindings(String name, boolean practice) throws IOException {
+    private static void checkBindings(Path file) throws IOException {
         try {
-            byte[] data = Files.readAllBytes(ASSETS.resolve(name));
-            DriversWish wish = new DriversWish(new ByteArrayInputStream(data), practice);
+            byte[] data = Files.readAllBytes(file);
+            DriversWish wish = new DriversWish(new ByteArrayInputStream(data));
             Properties values = new Properties();
             values.load(new ByteArrayInputStream(data));
+            assert wish.hardware == Button.valueOf(values.getProperty("hardware").trim());
             assert wish.gear == Gear.valueOf(values.getProperty("startGear").trim());
             assert wish.gearUp == Button.valueOf(values.getProperty("gearUp").trim());
             assert wish.gearDown == Button.valueOf(values.getProperty("gearDown").trim());
@@ -104,7 +113,7 @@ public final class DriveChecks {
             }
             wish.read(axes, EnumSet.of(wish.stop));
             assert wish.stopped && wish.drive == 1;
-            assert wish.turn == (wish.layout == DriversWish.Layout.ARCADE ? 1 : 0);
+            assert wish.turn == (wish.layout == Layout.ARCADE ? 1 : 0);
             EnumSet<Button> simultaneous = EnumSet.noneOf(Button.class);
             for (Mode mode : Mode.values()) {
                 if (mode == Mode.AUTO) continue;
@@ -119,38 +128,66 @@ public final class DriveChecks {
             }
             wish.read(axes, simultaneous);
             assert wish.conflict == (simultaneous.size() > 1);
+            // Buttons left free by the driver must not select a pivot, stop, change gear or slow down.
+            EnumSet<Button> unused = EnumSet.allOf(Button.class);
+            unused.removeAll(simultaneous);
+            unused.removeAll(EnumSet.of(Button.NONE, wish.stop, wish.precision, wish.gearDown, wish.gearUp));
+            wish.read(axes, EnumSet.noneOf(Button.class));
+            wish.updateGear(true);
+            wish.read(axes, unused);
+            assert wish.mode == wish.defaultTurn && !wish.conflict && !wish.stopped && !wish.precisionHeld;
+            assert !wish.updateGear(true);
+
             for (String invalid : new String[]{"stop=NONE", "precision=" + wish.stop,
                     "startGear=INVALID", "gearUp=" + wish.stop, "gearDown=" + wish.stop,
-                    "axis2=" + values.getProperty("axis1"), "misspelled=A", "ARC=BAD_KEY"}) {
+                    "CRAB=" + wish.stop, "profile=Y", "FRONT_LEFT=DPAD_UP",
+                    "axis2=" + values.getProperty("axis1"), "CENTER=" + wish.stop, "misspelled=A", "ARC=BAD_KEY"}) {
                 Properties broken = (Properties) values.clone();
                 String[] pair = invalid.split("=");
                 broken.setProperty(pair[0], pair[1]);
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 broken.store(out, null);
                 try {
-                    new DriversWish(new ByteArrayInputStream(out.toByteArray()), practice);
+                    new DriversWish(new ByteArrayInputStream(out.toByteArray()));
                     throw new AssertionError("Invalid setting accepted: " + invalid);
                 } catch (IllegalArgumentException expected) {
-                    assert expected.getMessage().contains(name);
+                    assert expected.getMessage().contains(DRIVER_FILE);
                 }
             }
         } catch (RuntimeException error) {
-            throw new AssertionError("Check " + name, error);
+            throw new AssertionError("Check " + file, error);
         }
     }
 
-    private void profiles() {
+    private void layouts() {
         try {
             main.read(new double[]{0, -1, 1, 0}, EnumSet.noneOf(Button.class));
             assert main.drive == 1 && main.turn == 1;
             main.read(new double[]{0, STICK_DEADBAND, 0.001, 0}, EnumSet.noneOf(Button.class));
             assert main.drive == 0 && main.turn == 0 && !main.precisionHeld && main.mode == Mode.AUTO;
-            practice.read(new double[]{0, -1, 0, 1}, EnumSet.noneOf(Button.class));
-            assert practice.drive == 0 && practice.turn == 1;
-            practice.read(new double[]{0, -1, 0, 0}, EnumSet.noneOf(Button.class));
-            assert practice.drive == 0.5 && practice.turn == 0.5 && practice.mode == Mode.ARC;
+            tank.read(new double[]{0, -1, 0, 1}, EnumSet.noneOf(Button.class));
+            assert tank.drive == 0 && tank.turn == 1;
+            tank.read(new double[]{0, -1, 0, 0}, EnumSet.noneOf(Button.class));
+            assert tank.drive == 0.5 && tank.turn == 0.5 && tank.mode == Mode.ARC;
         } catch (RuntimeException error) {
-            throw new AssertionError("Profile loading and key assignments", error);
+            throw new AssertionError("Arcade and tank layouts", error);
+        }
+    }
+
+    private void trace() {
+        try {
+            neutral(main);
+            String[] columns = DriveTrace.HEADER.split(",");
+            String[] row = DriveTrace.row(0, DT, drive, main, measured).split(",", -1);
+            assert row.length == columns.length && row[2].equals("READY") && row[15].isEmpty();
+            main.read(new double[]{1, 0, -0.5, 0}, EnumSet.of(Button.LEFT_STICK));
+            run(main, 10);
+            row = DriveTrace.row(10 * DT, DT, drive, main, measured).split(",", -1);
+            assert row.length == columns.length && row[3].equals("CRAB");
+            assert Double.parseDouble(row[7]) == drive.motorGoalTps(left) && Double.parseDouble(row[10]) == measured[right];
+            assert Double.parseDouble(row[15]) < 0 && Double.parseDouble(row[18]) > 0;
+        } catch (RuntimeException error) {
+            throw new AssertionError("Tuning log format", error);
         }
     }
 
@@ -158,13 +195,9 @@ public final class DriveChecks {
         try {
             wish.read(new double[4], EnumSet.noneOf(Button.class));
             Arrays.fill(measured, 0);
-            if (build != Drivetrain.FOUR_OMNI) {
-                measured[Wheel.FRONT_LEFT.ordinal()] = Double.NaN;
-                measured[Wheel.FRONT_RIGHT.ordinal()] = Double.NaN;
-            }
-            drive.update(wish, measured, Double.NaN, DT);
+            drive.update(wish, measured, Double.NaN, Double.NaN, DT);
             assert drive.state == DriveController.State.READY;
-            assert drive.coast == null && Arrays.equals(drive.targetTps, new double[4]);
+            assert Arrays.equals(drive.targetTps, new double[WHEELS.length]);
         } catch (RuntimeException error) {
             throw new AssertionError("Failed to arm at neutral", error);
         }
@@ -174,47 +207,50 @@ public final class DriveChecks {
         try {
             double[] forward = {0, -1, 0, 0};
             main.read(forward, EnumSet.noneOf(Button.class));
-            drive.update(main, measured, Double.NaN, DT);
+            drive.update(main, measured, Double.NaN, Double.NaN, DT);
             assert drive.state == DriveController.State.CENTRE_STICKS;
             neutral(main);
             main.read(forward, EnumSet.noneOf(Button.class));
             main.conflict = true;
-            drive.update(main, measured, Double.NaN, DT);
+            drive.update(main, measured, Double.NaN, Double.NaN, DT);
             assert drive.state == DriveController.State.CONFLICT;
             main.read(forward, EnumSet.noneOf(Button.class));
-            drive.update(main, measured, Double.NaN, DT);
+            drive.update(main, measured, Double.NaN, Double.NaN, DT);
             assert drive.state == DriveController.State.CENTRE_STICKS;
             neutral(main);
             main.read(forward, EnumSet.noneOf(Button.class));
-            drive.update(main, measured, Double.NaN, DT);
+            drive.update(main, measured, Double.NaN, Double.NaN, DT);
             assert drive.targetTps[left] > 0;
             main.read(forward, EnumSet.of(main.stop));
-            drive.update(main, measured, Double.NaN, DT);
+            drive.update(main, measured, Double.NaN, Double.NaN, DT);
             assert drive.state == DriveController.State.STOP_HELD;
-            assert Arrays.equals(drive.targetTps, new double[4]);
+            assert Arrays.equals(drive.targetTps, new double[WHEELS.length]);
             neutral(main);
             main.read(forward, EnumSet.noneOf(Button.class));
-            drive.update(main, measured, Double.NaN, LOOP_GAP_S + DT);
+            drive.update(main, measured, Double.NaN, Double.NaN, LOOP_GAP_S + DT);
             assert drive.state == DriveController.State.LOOP_GAP;
-            drive.update(main, measured, Double.NaN, DT);
+            drive.update(main, measured, Double.NaN, Double.NaN, DT);
             assert drive.state == DriveController.State.CENTRE_STICKS;
-            assert Arrays.equals(drive.targetTps, new double[4]);
+            assert Arrays.equals(drive.targetTps, new double[WHEELS.length]);
             neutral(main);
             main.drive = 1;
-            drive.update(main, measured, Double.NaN, LOOP_GAP_S);
+            drive.update(main, measured, Double.NaN, Double.NaN, LOOP_GAP_S);
             assert drive.targetTps[left] / build.ticksPerMetre[left] <= MAX_ACCEL_MPS2 * MAX_RAMP_DT_S + 1e-8;
         } catch (RuntimeException error) {
             throw new AssertionError("Stop, conflict and timing interlocks", error);
         }
     }
 
-    // Measured speed follows each hub setpoint with a simple first-order lag.
+    // A loaded motor has a finite speed even when the controller requests more.
+    // VelocityChecks exercises the actual power response above and below rated speed.
     private void run(DriversWish wish, int samples) {
         try {
             for (int step = 0; step < samples; step++) {
-                drive.update(wish, measured, Double.NaN, DT);
+                drive.update(wish, measured, Double.NaN, Double.NaN, DT);
                 for (int i = 0; i < WHEELS.length; i++) {
-                    measured[i] += (drive.targetTps[i] - measured[i]) * DT / (0.055 + DT);
+                    double speed = 0.9 * drive.nominalWheelMps * build.ticksPerMetre[i];
+                    double reachable = Math.max(-speed, Math.min(speed, drive.targetTps[i]));
+                    measured[i] += (reachable - measured[i]) * DT / (0.055 + DT);
                 }
             }
         } catch (RuntimeException error) {
@@ -224,9 +260,9 @@ public final class DriveChecks {
 
     private void gears() {
         try {
-            for (DriversWish wish : new DriversWish[]{main, practice}) {
-                double[] forward = {0, -1, 0, wish.practice ? -1 : 0};
-                double top = drive.maxWheelMps * (wish.practice ? PRACTICE_SCALE : 1);
+            for (DriversWish wish : new DriversWish[]{main, tank}) {
+                double[] forward = {0, -1, 0, wish.layout == Layout.TANK ? -1 : 0};
+                double top = drive.nominalWheelMps;
                 // Holding an INIT button across START must not shift, even with neutral sticks.
                 wish.read(new double[4], EnumSet.of(wish.gearDown));
                 run(wish, 10);
@@ -245,7 +281,7 @@ public final class DriveChecks {
                     assert before - after <= MAX_BRAKE_MPS2 * DT + 1e-8;
                     run(wish, 100);
                     assert wish.gear == expected[i] : "Held key repeated or gear wrapped";
-                    for (Wheel motor : build.motors) {
+                    for (Wheel motor : WHEELS) {
                         int j = motor.ordinal();
                         assert Math.abs(drive.targetTps[j] / build.ticksPerMetre[j] - top * expected[i].scale) < 1e-7;
                     }
@@ -275,8 +311,7 @@ public final class DriveChecks {
                 wish.turn = 1;
                 wish.mode = Mode.CENTER;
                 run(wish, 100);
-                assert Math.abs(drive.commandedYaw - drive.maxYaw * Gear.MEDIUM.scale
-                        * (wish.practice ? PRACTICE_SCALE : 1)) < 1e-6;
+                assert Math.abs(drive.commandedYaw - drive.maxYaw * Gear.MEDIUM.scale) < 1e-6;
                 neutral(wish);
             }
         } catch (RuntimeException error) {
@@ -286,7 +321,7 @@ public final class DriveChecks {
 
     private void chainDrive() {
         try {
-            assert Arrays.equals(build.motors, new Wheel[]{Wheel.BACK_LEFT, Wheel.BACK_RIGHT});
+            assert Arrays.equals(WHEELS, new Wheel[]{Wheel.BACK_LEFT, Wheel.BACK_RIGHT});
             assert build.cgForwardM == Drivetrain.REAR_GRIP.cgForwardM : "Motor mass moved to the centre";
             assert Math.abs(build.ticksPerRev - TICKS_PER_SHAFT_REV * CHAIN_CENTRE_RATIO) < 1e-8;
             double nominal = build.ticksPerRev / (Math.PI * TRACTION_DIAMETER_M);
@@ -296,7 +331,7 @@ public final class DriveChecks {
             assert build.pivotForwardM == CENTRE_AXLE_FORWARD_M;
             assert Math.abs(build.rollerArmM - Math.max(rearToCentre, WHEELBASE_M - rearToCentre)) < 1e-9;
             assert Math.abs(drive.maxYaw - Math.min(MAX_YAW_RAD_S,
-                    Math.min(2 * drive.maxWheelMps / build.trackM, MAX_ROLLER_MPS / build.rollerArmM))) < 1e-8;
+                    Math.min(2 * drive.nominalWheelMps / build.trackM, MAX_ROLLER_MPS / build.rollerArmM))) < 1e-8;
 
             neutral(main);
             main.drive = 1;
@@ -320,7 +355,6 @@ public final class DriveChecks {
                         assert drive.targetTps[left] <= 0 || leftZero;
                         assert drive.targetTps[right] < 0 : "Unchanged chain stopped";
                     }
-                    assert drive.coast == null;
                 }
                 assert leftZero && (pass == 1 || rightZero);
                 assert Math.signum(drive.targetTps[left]) == (pass == 0 ? -1 : 1);
@@ -338,6 +372,42 @@ public final class DriveChecks {
         }
     }
 
+    private void chainBrake() {
+        try {
+            double reversing = CHAIN_TAKEUP_MPS / CHAIN_REVERSAL_RATIO;
+            neutral(main);
+            main.drive = -reversing / drive.nominalWheelMps;
+            for (Wheel wheel : WHEELS) {
+                int i = wheel.ordinal();
+                measured[i] = 2 * CHAIN_TAKEUP_MPS * build.ticksPerMetre[i];
+            }
+            drive.update(main, measured, 0, Double.NaN, DT);
+            assert drive.limited && drive.targetTps[left] == 0 && drive.targetTps[right] == 0;
+            measured[left] *= 0.25;
+            drive.update(main, measured, 0, Double.NaN, DT);
+            assert drive.targetTps[left] < 0 && drive.targetTps[right] == 0;
+            measured[right] *= 0.25;
+            drive.update(main, measured, 0, Double.NaN, DT);
+            assert drive.targetTps[right] < 0 : "Chain did not resume after braking";
+
+            neutral(main);
+            main.drive = -reversing / drive.nominalWheelMps;
+            measured[right] = 2 * CHAIN_TAKEUP_MPS * build.ticksPerMetre[right];
+            try {
+                for (int step = 0; step < FAULT_TIME_S / DT + 2; step++) {
+                    drive.update(main, measured, 0, Double.NaN, DT);
+                    measured[left] = drive.targetTps[left];
+                }
+                throw new AssertionError("Reversal waited indefinitely");
+            } catch (IllegalStateException expected) {
+                assert expected.getMessage().contains("BACK_RIGHT did not slow");
+                assert Arrays.equals(drive.targetTps, new double[WHEELS.length]);
+            }
+        } catch (RuntimeException error) {
+            throw new AssertionError("Measured braking on chain reversal", error);
+        }
+    }
+
     private void checkChainTargets() {
         try {
             double l = drive.targetTps[left] / build.ticksPerMetre[left];
@@ -347,7 +417,6 @@ public final class DriveChecks {
                     yaw * (build.cgForwardM - build.pivotForwardM));
             assert Math.abs(yaw - drive.commandedYaw) < 1e-8;
             assert Math.abs(yaw) * cgSpeed <= MAX_LATERAL_MPS2 + 1e-8 : "Lateral acceleration during ramp";
-            assert drive.coast == null && drive.mode.corner == null;
         } catch (RuntimeException error) {
             throw new AssertionError("Chain speed limits", error);
         }
@@ -355,29 +424,38 @@ public final class DriveChecks {
 
     private void wheelSpeeds() {
         try {
-            assert Math.abs(GEARBOX_RATIO - 18.9304029304) < 1e-8;
-            assert Math.abs(TICKS_PER_SHAFT_REV / EXTERNAL_RATIO - 530.051282) < 1e-5;
+            double twoFours = (76.0 / 21) * (76.0 / 21);
+            assert Math.abs(GEARBOX_RATIO - twoFours) < 1e-8;
+            assert Math.abs(TICKS_PER_SHAFT_REV / EXTERNAL_RATIO - 28 * twoFours) < 1e-5;
             assert WHEELBASE_M > 0 && WHEELBASE_M <= SIDE_CHANNEL_M;
             neutral(main);
             main.drive = 1;
             run(main, 1);
             assert drive.targetTps[left] / build.ticksPerMetre[left] <= MAX_ACCEL_MPS2 * DT + 1e-10;
             run(main, 100);
-            for (Wheel wheel : build.motors) {
-                double expected = drive.maxWheelMps * build.ticksPerMetre[wheel.ordinal()];
+            for (Wheel wheel : WHEELS) {
+                double expected = drive.nominalWheelMps * build.ticksPerMetre[wheel.ordinal()];
                 assert Math.abs(drive.targetTps[wheel.ordinal()] - expected) < 1e-6;
-                assert expected <= FREE_TICKS_PER_SEC * USABLE_RPM_FRACTION + 1e-6;
+                assert expected <= FREE_TICKS_PER_SEC + 1e-6;
             }
+            assert Math.abs(Math.max(drive.targetTps[left], drive.targetTps[right]) - FREE_TICKS_PER_SEC) < 1e-6
+                    : "High must use the full motor speed range";
             main.drive = -1;
             run(main, 100);
             assert drive.targetTps[left] < 0 && Math.abs(drive.commandedYaw) < 1e-8;
-            neutral(practice);
-            practice.read(new double[]{0, -1, 0, 0}, EnumSet.noneOf(Button.class));
-            run(practice, 200);
-            assert Math.abs(drive.targetTps[left] / build.ticksPerMetre[left]
-                    - drive.maxWheelMps * PRACTICE_SCALE) < 0.005;
-            assert drive.targetTps[right] == 0 : "Stationary tank stick crept";
-            neutral(practice);
+            // A full single-stick pivot can be limited by yaw or lateral acceleration.
+            for (int moving : new int[]{left, right}) {
+                int stopped = moving == left ? right : left;
+                neutral(tank);
+                double[] axes = moving == left ? new double[]{0, -1, 0, 0} : new double[]{0, 0, 0, -1};
+                tank.read(axes, EnumSet.noneOf(Button.class));
+                run(tank, 200);
+                double speed = drive.targetTps[moving] / build.ticksPerMetre[moving];
+                assert speed > 0 && speed <= Math.min(drive.nominalWheelMps, drive.maxYaw * build.trackM) + 1e-8;
+                assert Math.abs(speed - Math.abs(drive.targetYaw) * build.trackM) < 0.005;
+                assert drive.targetTps[stopped] == 0 : "Stationary tank stick crept";
+            }
+            neutral(tank);
         } catch (RuntimeException error) {
             throw new AssertionError("Speed conversion and tank response", error);
         }
@@ -385,31 +463,20 @@ public final class DriveChecks {
 
     private void manualPivots() {
         try {
-            Mode[] modes = {Mode.CENTER, Mode.LEFT_SIDE, Mode.RIGHT_SIDE, Mode.FRONT_LEFT,
-                    Mode.FRONT_RIGHT, Mode.BACK_LEFT, Mode.BACK_RIGHT};
-            Wheel[] partners = {null, null, null, Wheel.BACK_LEFT, Wheel.BACK_RIGHT,
-                    Wheel.FRONT_LEFT, Wheel.FRONT_RIGHT};
-            for (int i = 0; i < modes.length; i++) {
+            for (Mode mode : new Mode[]{Mode.CENTER, Mode.LEFT_SIDE, Mode.RIGHT_SIDE}) {
                 for (int sign : new int[]{-1, 1}) {
                     neutral(main);
-                    main.mode = modes[i];
+                    main.mode = mode;
                     main.drive = 1;
                     run(main, 1);
-                    assert Arrays.equals(drive.targetTps, new double[4]);
+                    assert Arrays.equals(drive.targetTps, new double[WHEELS.length]);
                     main.turn = sign;
                     run(main, 100);
-                    Mode expected = modes[i];
-                    if (build == Drivetrain.REAR_GRIP && expected.side != 0) {
-                        expected = expected.side < 0 ? Mode.BACK_LEFT : Mode.BACK_RIGHT;
-                    } else if (build == Drivetrain.CHAIN_6WD && expected.side != 0) {
-                        expected = expected.side < 0 ? Mode.LEFT_SIDE : Mode.RIGHT_SIDE;
-                    }
-                    assert drive.mode == expected && drive.coast == (build == Drivetrain.FOUR_OMNI ? partners[i] : null) : modes[i];
+                    assert drive.mode == mode;
                     assert Math.signum(drive.commandedYaw) == sign;
-                    double rollerArm = expected.corner == null ? build.rollerArmM : WHEELBASE_M;
-                    assert Math.abs(drive.commandedYaw) * rollerArm <= MAX_ROLLER_MPS + 1e-8;
-                    for (Wheel wheel : build.motors) {
-                        double arm = (modes[i].side + (wheel.left ? 1 : -1)) * build.trackM / 2;
+                    assert Math.abs(drive.commandedYaw) * build.rollerArmM <= MAX_ROLLER_MPS + 1e-8;
+                    for (Wheel wheel : WHEELS) {
+                        double arm = (mode.side + (wheel.left ? 1 : -1)) * build.trackM / 2;
                         double mps = drive.targetTps[wheel.ordinal()] / build.ticksPerMetre[wheel.ordinal()];
                         assert Math.abs(mps - drive.commandedYaw * arm) < 1e-8 : wheel;
                     }
@@ -427,23 +494,22 @@ public final class DriveChecks {
             main.turn = 0.5;
             run(main, 1);
             assert drive.mode == Mode.CENTER;
-            main.drive = main.turn * drive.maxYaw * build.trackM / (2 * drive.maxWheelMps);
+            main.drive = main.turn * drive.maxYaw * build.trackM / (2 * drive.nominalWheelMps);
             run(main, 1);
-            Mode rightPivot = build == Drivetrain.REAR_GRIP ? Mode.BACK_RIGHT : Mode.RIGHT_SIDE;
-            assert drive.mode == rightPivot;
+            assert drive.mode == Mode.RIGHT_SIDE;
             main.drive *= 1 + AUTO_SIDE_BAND + AUTO_HYSTERESIS / 2;
             run(main, 1);
-            assert drive.mode == rightPivot : "Hysteresis";
+            assert drive.mode == Mode.RIGHT_SIDE : "Hysteresis";
             main.drive /= 1 + AUTO_SIDE_BAND + AUTO_HYSTERESIS / 2;
             main.precisionHeld = true;
             run(main, 100);
-            assert drive.mode == (build == Drivetrain.FOUR_OMNI ? Mode.FRONT_RIGHT : rightPivot);
+            assert drive.mode == Mode.RIGHT_SIDE;
             main.drive = -main.drive;
             run(main, 100);
-            assert drive.mode == (build == Drivetrain.CHAIN_6WD ? Mode.LEFT_SIDE : Mode.BACK_LEFT);
+            assert drive.mode == Mode.LEFT_SIDE;
             main.mode = Mode.ARC;
             run(main, 1);
-            assert drive.mode == Mode.ARC && drive.coast == null;
+            assert drive.mode == Mode.ARC;
             main.mode = Mode.AUTO;
             main.drive = 1;
             run(main, 100);
@@ -453,24 +519,275 @@ public final class DriveChecks {
         }
     }
 
+    private void crabControls() {
+        try {
+            EnumSet<Button> held = EnumSet.of(Button.LEFT_STICK);
+            double start = Math.toRadians(175), wrapped = Math.toRadians(-165);
+            CrabDrive crab = drive.crab;
+            for (DriversWish wish : new DriversWish[]{main, tank}) {
+                neutral(wish);
+                wish.read(new double[]{0.5, 0, 0, 1}, held);
+                drive.update(wish, measured, 0, start, DT);
+                assert drive.mode == Mode.CRAB && drive.commandedYaw > 0;
+                assert crab.target > 0 && crab.target < CRAB_MAX_ANGLE_RAD && crab.zero == 0;
+                // The IMU crossed +180 degrees. A neutral stop keeps the L3 reference.
+                wish.read(new double[]{0, 0, 0, -1}, held);
+                drive.update(wish, measured, 0, wrapped, DT);
+                assert Arrays.equals(drive.targetTps, new double[WHEELS.length]);
+                assert Math.abs(Math.toDegrees(crab.heading) - 20) < 1e-8 && crab.error == 0;
+                wish.read(new double[]{1, 0, 1, 0}, held);
+                drive.update(wish, measured, 0, wrapped, DT);
+                assert crab.zero > 0 && crab.target > crab.zero;
+                double beforeLoss = crab.heading;
+                drive.update(wish, measured, 1, Double.NaN, DT);
+                assert Math.abs(crab.heading - beforeLoss - DT) < 1e-8 : "Lost heading on rate fallback";
+                drive.update(wish, measured, 0, 0, DT);
+                assert Math.abs(crab.heading - beforeLoss - DT) < 1e-8 : "Snapped to a new IMU reference";
+
+                neutral(wish);
+                assert drive.mode == wish.defaultTurn;
+                wish.read(new double[]{-1, 0, 0, -1}, held);
+                drive.update(wish, measured, 0, wrapped, DT);
+                assert crab.heading == 0 && crab.zero == 0 : "New L3 press kept the old reference";
+                assert crab.target < 0 && drive.commandedYaw < 0;
+
+                for (Button other : new Button[]{wish.stop, Button.LEFT_TRIGGER}) {
+                    neutral(wish);
+                    wish.read(new double[]{1, 0, 0, 0}, held);
+                    run(wish, 3);
+                    wish.read(new double[]{1, 0, 1, 0}, EnumSet.of(Button.LEFT_STICK, other));
+                    run(wish, 1);
+                    assert drive.state == (other == wish.stop ? DriveController.State.STOP_HELD
+                            : DriveController.State.CONFLICT);
+                    assert Arrays.equals(drive.targetTps, new double[WHEELS.length]);
+                    // Right Y is ignored in crab but must still be centred to rearm.
+                    double[] offCentre = {0, 0, 0, -1};
+                    wish.read(offCentre, held);
+                    run(wish, 1);
+                    wish.read(offCentre, EnumSet.noneOf(Button.class));
+                    run(wish, 1);
+                    assert drive.state == DriveController.State.CENTRE_STICKS;
+                    assert Arrays.equals(drive.targetTps, new double[WHEELS.length]);
+                }
+                for (int sign : new int[]{1, -1}) {
+                    neutral(wish);
+                    wish.read(new double[]{0, -sign, 0, sign}, held);
+                    run(wish, 80);
+                    assert crab.target == 0 && Math.abs(drive.commandedYaw) < 0.01;
+                    assert sign * drive.targetTps[left] > 0 && sign * drive.targetTps[right] > 0;
+
+                    neutral(wish);
+                    wish.read(new double[]{1, 0, 0, 0}, held);
+                    run(wish, 15);
+                    double phase = crab.phase;
+                    wish.read(new double[]{1, 0, sign, 0}, held);
+                    run(wish, 25);
+                    assert sign * crab.zero > Math.toRadians(5) && crab.phase > phase : "Steering reset the arc";
+                    double reference = crab.zero;
+                    wish.read(new double[]{0.5, 0, 0, 0}, held);
+                    run(wish, 20);
+                    assert crab.zero == reference && crab.phase > phase : "Letting go of steering reset zero";
+                    wish.read(new double[4], held);
+                    run(wish, 1);
+                    assert crab.zero == reference && Arrays.equals(drive.targetTps, new double[WHEELS.length]);
+                    wish.read(new double[]{0, 0, sign, 0}, held);
+                    run(wish, 60);
+                    assert sign * (crab.zero - reference) > 0 && sign * drive.commandedYaw > 0;
+                    assert Math.abs(drive.measuredForward) < 0.001;
+                }
+            }
+        } catch (RuntimeException error) {
+            throw new AssertionError("Crab input, heading and interlocks", error);
+        }
+    }
+
+    private void crabTransitions() {
+        try {
+            neutral(main);
+            EnumSet<Button> held = EnumSet.of(Button.LEFT_STICK);
+            CrabDrive crab = drive.crab;
+            main.read(new double[]{1, 0, 0, 0}, held);
+            run(main, (int) ((CRAB_START_S / 2 + CRAB_CYCLE_S / 4) / DT));
+            double target = crab.target;
+            assert target > CRAB_MAX_ANGLE_RAD * 0.8;
+            // A direct reversal swaps passes. The nose should not have to snap back to zero.
+            main.read(new double[]{-1, 0, 0, 0}, held);
+            run(main, 1);
+            assert crab.phase > Math.PI && Math.abs(crab.target - target) < drive.maxYaw * DT;
+            assert crab.forwardMps < 0;
+            main.read(new double[4], held);
+            run(main, 40);
+            double stoppedAt = crab.heading;
+            main.read(new double[]{-1, 0, 0, 0}, held);
+            run(main, 1);
+            assert crab.phase >= Math.PI && crab.target > 0;
+            assert Math.abs(crab.target - Math.min(stoppedAt, CRAB_MAX_ANGLE_RAD)) < drive.maxYaw * DT;
+
+            double phase = crab.phase;
+            main.read(new double[]{-1, 0, 0, 0}, EnumSet.of(Button.LEFT_STICK, Button.X, Button.A));
+            run(main, 5);
+            assert main.gear == Gear.MEDIUM && main.precisionHeld && crab.phase > phase;
+            assert main.speedScale() == Gear.MEDIUM.scale * PRECISION_SCALE;
+            main.read(new double[]{-1, 0, 0, 0}, held);
+            run(main, 1);
+            main.read(new double[]{-1, 0, 0, 0}, EnumSet.of(Button.LEFT_STICK, Button.Y));
+            run(main, 1);
+            assert main.gear == Gear.HIGH && !main.precisionHeld && crab.zero == 0;
+
+            // Long steering inputs pass through the IMU wrap without spinning the goal backward.
+            main.read(new double[]{-1, 0, 1, 0}, held);
+            double totalSteering = 0;
+            for (int step = 0; step < 8 / DT; step++) {
+                double previous = crab.zero;
+                run(main, 1);
+                double change = Math.IEEEremainder(crab.zero - previous, 2 * Math.PI);
+                assert change >= -1e-8 && change <= CRAB_ZERO_RATE_RAD_S * DT + 1e-8;
+                assert Math.abs(Math.IEEEremainder(crab.target - crab.zero, 2 * Math.PI))
+                        <= CRAB_MAX_ANGLE_RAD + 1e-8;
+                totalSteering += change;
+            }
+            assert totalSteering > Math.PI : "Zero angle stopped at the wrap";
+            main.read(new double[]{-1, 0, 0, 0}, EnumSet.noneOf(Button.class));
+            run(main, 1);
+            assert drive.mode == main.defaultTurn && Arrays.equals(drive.targetTps, new double[WHEELS.length]);
+
+            // Shift while one chain is spinning quickly into a small reverse request.
+            if (build == Drivetrain.CHAIN_6WD) {
+                neutral(main);
+                for (int step = 0; step < 6 / DT; step++) {
+                    main.read(new double[]{1, 0, 0, 0}, step * DT < 3.2 ? held
+                            : EnumSet.of(Button.LEFT_STICK, Button.X, Button.A));
+                    drive.update(main, measured, Double.NaN, Double.NaN, DT);
+                    checkChainTargets();
+                    measured[left] += (drive.targetTps[left] - measured[left]) * DT / (0.175 + DT);
+                    measured[right] += (drive.targetTps[right] - measured[right]) * DT / (0.245 + DT);
+                }
+                assert main.gear == Gear.MEDIUM && main.precisionHeld && drive.state == DriveController.State.DRIVING;
+            }
+        } catch (RuntimeException error) {
+            throw new AssertionError("Crab reversal, resuming, shifting and zero wrap", error);
+        }
+    }
+
+    private void crabMotion() {
+        try {
+            for (DriversWish wish : new DriversWish[]{main, tank}) {
+                double previous = Double.POSITIVE_INFINITY;
+                for (Gear gear : new Gear[]{Gear.HIGH, Gear.MEDIUM, Gear.SLOW}) {
+                    wish.gear = gear;
+                    double speed = crabRun(wish, 1, 0, false, 0.055, false);
+                    double slower = crabRun(wish, 1, 0, true, 0.055, false);
+                    assert speed > slower && speed < previous : "Crab speed did not follow gear/precision";
+                    previous = speed;
+                    if (gear == Gear.HIGH) {
+                        assert Math.abs(speed + crabRun(wish, -1, 0, false, 0.055, false)) < 1e-8;
+                        assert crabRun(wish, 0.5, 0, false, 0.055, false) < speed;
+                        crabRun(wish, 1, 1, false, 0.055, false);
+                        crabRun(wish, -1, -1, false, 0.055, false);
+                        crabRun(wish, 1, 0, false, 0.168, false); // Unequal response times
+                    }
+                    if (drive.velocityMode == VelocityMode.SOFTWARE_PIDF) {
+                        double loaded = crabRun(wish, 1, 0, false, 0.055, true);
+                        assert loaded > crabRun(wish, 1, 0, true, 0.055, true);
+                        assert crabRun(wish, -1, 0, false, 0.055, true) < 0;
+                    }
+                }
+            }
+        } catch (RuntimeException error) {
+            throw new AssertionError("Crab motion, gears and precision", error);
+        }
+    }
+
+    // Integrate an independent differential-drive pose from simulated measured wheel speeds.
+    // Test four complete cycles using IMU feedback for arcade and encoder fallback for tank.
+    private double crabRun(DriversWish wish, double side, double forward, boolean precision,
+                           double rightLag, boolean usePower) {
+        try {
+            neutral(wish);
+            EnumSet<Button> held = EnumSet.of(Button.LEFT_STICK);
+            if (precision) held.add(wish.precision);
+            wish.read(new double[]{side, -forward, 0, 0}, held);
+            double x = 0, y = 0, angle = 0, peak = 0, maxY = 0, phase = 0, distance = 0, curved = 0;
+            double sweep = CRAB_MAX_ANGLE_RAD * Math.sqrt(Math.abs(wish.crabSide));
+            boolean imu = wish.layout == Layout.ARCADE;
+            int samples = 0, cycles = 0, changes = 0;
+            double lastSpeed = 0;
+            while (cycles < 4) {
+                samples++;
+                assert samples * DT < 120 : "Crab cycle did not finish";
+                double l = measured[left] / build.ticksPerMetre[left], r = measured[right] / build.ticksPerMetre[right];
+                double v = (l + r) / 2, yaw = (l - r) / build.trackM;
+                drive.update(wish, measured, imu ? yaw : Double.NaN, imu ? angle : Double.NaN, DT);
+                double ds = v * DT;
+                x += ds * Math.sin(angle + yaw * DT / 2);
+                y += ds * Math.cos(angle + yaw * DT / 2);
+                angle += yaw * DT;
+                maxY = Math.max(maxY, Math.abs(y));
+                distance += Math.abs(ds);
+                if (Math.abs(yaw) > 0.05) curved += Math.abs(ds);
+                if (v * lastSpeed < 0) changes++;
+                lastSpeed = v;
+                if (drive.crab.phase < phase) cycles++;
+                phase = drive.crab.phase;
+                peak = Math.max(peak, Math.abs(drive.crab.target));
+                assert drive.crab.zero == 0 && peak <= sweep + 1e-8;
+                assert Math.abs(angle) < Math.PI / 2 : "Turned fully sideways";
+                assert Math.abs(drive.commandedYaw) <= drive.maxYaw * wish.speedScale() + 1e-8;
+                for (Wheel wheel : WHEELS) {
+                    int i = wheel.ordinal();
+                    assert Math.abs(drive.targetTps[i] / build.ticksPerMetre[i])
+                            <= drive.nominalWheelMps * wish.speedScale() + 1e-8;
+                    double lag = wheel.left ? Math.min(rightLag, 0.120) : rightLag;
+                    double reachable = drive.targetTps[i];
+                    if (usePower) {
+                        double power = drive.software[i].power;
+                        assert Math.abs(power) <= 1 && power * drive.motorGoalTps(i) >= 0;
+                        if (drive.motorGoalTps(i) == 0) assert power == 0;
+                        reachable = power * (wheel.left ? 0.85 : 0.91) * FREE_TICKS_PER_SEC;
+                    }
+                    measured[i] += (reachable - measured[i]) * DT / (lag + DT);
+                }
+            }
+            assert peak > 0.99 * sweep && x * side > 0 && distance > 0;
+            assert curved > distance / 2 : "Most travel was straight";
+            if (forward == 0) {
+                assert changes >= 6 : "Missing alternating forward and reverse passes";
+                assert maxY < 1.5 * CRAB_HALF_STROKE_M : "Excessive fore/aft travel";
+                assert Math.abs(x) > 2 * maxY : "Insufficient net lateral progress";
+            } else {
+                assert y * forward > 0 : "Lost diagonal request";
+            }
+            return x / (samples * DT);
+        } catch (RuntimeException | AssertionError error) {
+            throw new AssertionError("Crab path " + build + " " + wish.layout + " " + wish.gear
+                    + " precision=" + precision + " x=" + side + " forward=" + forward + " lag=" + rightLag
+                    + " power=" + usePower, error);
+        }
+    }
+
     private void feedback() {
         try {
             neutral(main);
             main.drive = 0.5;
             run(main, 60);
-            drive.update(main, measured, 0.6, DT);
+            drive.update(main, measured, 0.6, Double.NaN, DT);
+            if ((YAW_KP == 0 && YAW_KI == 0 && YAW_KD == 0)
+                    || MAX_YAW_CORRECTION_RAD_S == 0 || MAX_CORRECTION_FRACTION == 0) {
+                assert drive.commandedYaw == 0 : "Yaw correction disabled for motor tuning";
+                return;
+            }
             assert drive.commandedYaw < 0 : "Clockwise drift must produce a counterclockwise correction";
             assert Math.abs(drive.commandedYaw) <= MAX_YAW_CORRECTION_RAD_S;
             neutral(main);
             main.drive = 0.5;
             run(main, 60);
             measured[Wheel.BACK_RIGHT.ordinal()] *= 0.5;
-            drive.update(main, measured, Double.NaN, DT);
+            drive.update(main, measured, Double.NaN, Double.NaN, DT);
             assert drive.measuredYaw > 0 && drive.commandedYaw < 0;
             neutral(main);
             main.turn = 0.4;
             run(main, 100);
-            drive.update(main, measured, 0, DT);
+            drive.update(main, measured, 0, Double.NaN, DT);
             assert drive.commandedYaw > drive.targetYaw;
             neutral(main);
             main.drive = 0.5;
@@ -480,8 +797,8 @@ public final class DriveChecks {
             run(main, 100);
             assert Math.abs(drive.commandedYaw) < 0.001 : "Residual steering after turn";
             neutral(main);
-            drive.update(main, measured, 3.0, DT);
-            assert Arrays.equals(drive.targetTps, new double[4]) : "Feedback caused neutral creep";
+            drive.update(main, measured, 3.0, Double.NaN, DT);
+            assert Arrays.equals(drive.targetTps, new double[WHEELS.length]) : "Feedback caused neutral creep";
         } catch (RuntimeException error) {
             throw new AssertionError("IMU and encoder feedback", error);
         }
@@ -493,23 +810,23 @@ public final class DriveChecks {
             main.drive = 1;
             try {
                 for (int step = 0; step < 100; step++) {
-                    drive.update(main, measured, Double.NaN, DT);
+                    drive.update(main, measured, Double.NaN, Double.NaN, DT);
                     System.arraycopy(drive.targetTps, 0, measured, 0, measured.length);
                     measured[right] *= bad;
                 }
                 throw new AssertionError("Encoder fault ignored");
             } catch (IllegalStateException expected) {
                 assert expected.getMessage().contains("BACK_RIGHT");
-                assert Arrays.equals(drive.targetTps, new double[4]);
+                assert Arrays.equals(drive.targetTps, new double[WHEELS.length]);
             }
         }
         neutral(main);
-        main.drive = 10 / (drive.maxWheelMps * build.ticksPerMetre[left]);
+        main.drive = 10 / (drive.nominalWheelMps * build.ticksPerMetre[left]);
         int samples = 0;
         try {
             // Hold measured yaw at zero so correction cannot change the 10 ticks/s command.
             for (; samples < 2 / DT; samples++) {
-                drive.update(main, measured, 0, DT);
+                drive.update(main, measured, 0, Double.NaN, DT);
                 assert Math.abs(drive.targetTps[left] - 10) < 1e-8;
                 System.arraycopy(drive.targetTps, 0, measured, 0, measured.length);
                 measured[left] = 0;
@@ -532,21 +849,22 @@ public final class DriveChecks {
                     main.mode = modes[random.nextInt(modes.length)];
                     main.drive = 2 * random.nextDouble() - 1;
                     main.turn = 2 * random.nextDouble() - 1;
+                    if (main.mode == Mode.CRAB) {
+                        main.read(new double[]{2 * random.nextDouble() - 1, -main.drive, main.turn, 0},
+                                EnumSet.of(Button.LEFT_STICK));
+                    } else {
+                        main.crabSide = 0;
+                    }
                     main.precisionHeld = random.nextBoolean();
                     main.gear = gears[random.nextInt(gears.length)];
                 }
                 double dt = 0.005 + 0.035 * random.nextDouble();
-                drive.update(main, measured, Double.NaN, dt);
+                drive.update(main, measured, Double.NaN, Double.NaN, dt);
                 if (build == Drivetrain.CHAIN_6WD) checkChainTargets();
                 for (Wheel wheel : WHEELS) {
                     int i = wheel.ordinal();
-                    if (build != Drivetrain.FOUR_OMNI && wheel.front) {
-                        assert drive.targetTps[i] == 0 && drive.coast == null;
-                        continue;
-                    }
                     double speed = drive.targetTps[i] / build.ticksPerMetre[i];
-                    assert Double.isFinite(speed) && Math.abs(speed) <= drive.maxWheelMps + 1e-8;
-                    if (drive.coast == wheel) assert speed == 0;
+                    assert Double.isFinite(speed) && Math.abs(speed) <= drive.nominalWheelMps + 1e-8;
                     double lag = 0.04 + 0.02 * i;
                     measured[i] += (drive.targetTps[i] - measured[i]) * dt / (lag + dt);
                 }

@@ -6,9 +6,10 @@ src=TeamCode/src/main/java/org/firstinspires/ftc/teamcode
 out=build/drive-tests
 mkdir -p "$out"
 javac --release 8 -Xlint:all,-options -Werror -d "$out" \
-    "$src/DriveConstants.java" "$src/DriversWish.java" "$src/DriveController.java" \
-    tools/DriveChecks.java
+    "$src/DriveConstants.java" "$src/DriversWish.java" "$src/CrabDrive.java" "$src/DriveController.java" \
+    "$src/DriveTrace.java" "$src/VelocityPidf.java" tools/DriveChecks.java tools/VelocityChecks.java
 java -ea -cp "$out" org.firstinspires.ftc.teamcode.DriveChecks
+java -ea -cp "$out" org.firstinspires.ftc.teamcode.VelocityChecks
 
 # Optional port checks use the same FTC interfaces Gradle downloaded for the Android build.
 if [ "${1:-}" = "--sdk" ]; then

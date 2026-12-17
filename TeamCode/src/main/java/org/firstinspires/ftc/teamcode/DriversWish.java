@@ -17,45 +17,42 @@ final class DriversWish {
         LEFT_BUMPER, RIGHT_BUMPER, LEFT_TRIGGER, RIGHT_TRIGGER, LEFT_STICK, RIGHT_STICK, NONE
     }
     enum Mode {
-        AUTO(0, null), ARC(0, null), CENTER(0, null),
-        LEFT_SIDE(-1, null), RIGHT_SIDE(1, null),
-        FRONT_LEFT(-1, Wheel.FRONT_LEFT), FRONT_RIGHT(1, Wheel.FRONT_RIGHT),
-        BACK_LEFT(-1, Wheel.BACK_LEFT), BACK_RIGHT(1, Wheel.BACK_RIGHT);
+        AUTO(0, false), ARC(0, false), CENTER(0, true),
+        LEFT_SIDE(-1, true), RIGHT_SIDE(1, true), CRAB(0, false);
 
         final int side; // -1 left, 0 centre or free arc, +1 right
-        final Wheel corner;
+        final boolean pivot;
 
-        Mode(int side, Wheel corner) {
+        Mode(int side, boolean pivot) {
             try {
                 this.side = side;
-                this.corner = corner;
+                this.pivot = pivot;
             } catch (RuntimeException error) {
-                throw new IllegalArgumentException("Invalid pivot for " + corner, error);
+                throw new IllegalArgumentException("Invalid pivot side " + side, error);
             }
         }
     }
 
     final Layout layout;
-    final Button profile, hardware, stop, precision, gearUp, gearDown;
+    final Button hardware, stop, precision, gearUp, gearDown;
     final Mode defaultTurn;
-    final boolean practice;
     private final Axis first, second;
     private final boolean invertFirst, invertSecond;
     private final EnumMap<Button, Mode> overrides = new EnumMap<>(Button.class);
     private final EnumSet<Button> assigned = EnumSet.noneOf(Button.class);
 
-    // Reused for every sample. Positive drive means forward, positive turn means clockwise.
-    double drive, turn;
+    // Positive drive is forward. Positive turn is clockwise. Positive crabSide moves right.
+    double drive, turn, crabSide;
+    boolean sticksNeutral = true;
     boolean precisionHeld, stopped, conflict;
     Gear gear;
     private boolean upHeld, downHeld, shiftReady;
     Mode mode;
 
-    DriversWish(InputStream stream, boolean practice) throws IOException {
+    DriversWish(InputStream stream) throws IOException {
         try {
             Properties values = new Properties();
             values.load(stream);
-            this.practice = practice;
             layout = Layout.valueOf(setting(values, "layout"));
             String axis1 = setting(values, "axis1");
             String axis2 = setting(values, "axis2");
@@ -69,10 +66,8 @@ final class DriversWish {
                 throw new IllegalArgumentException("defaultTurn must be AUTO or ARC");
             }
             mode = defaultTurn;
-            profile = binding(values, "profile");
-            hardware = binding(values, "hardware");
-            // INIT buttons are available for driving again after START.
-            assigned.clear();
+            // Hardware selection is only available in INIT. Its key is free after START.
+            hardware = Button.valueOf(setting(values, "hardware"));
             gear = Gear.valueOf(setting(values, "startGear"));
             gearUp = binding(values, "gearUp");
             gearDown = binding(values, "gearDown");
@@ -86,8 +81,7 @@ final class DriversWish {
             }
             if (!values.isEmpty()) throw new IllegalArgumentException("Unknown keys " + values.keySet());
         } catch (RuntimeException error) {
-            throw new IllegalArgumentException((practice ? PRACTICE_FILE : DRIVER_FILE)
-                    + ": " + error.getMessage(), error);
+            throw new IllegalArgumentException(DRIVER_FILE + ": " + error.getMessage(), error);
         }
     }
 
@@ -115,10 +109,12 @@ final class DriversWish {
 
     void read(double[] axes, EnumSet<Button> held) {
         try {
-            double a = shape(axes[first.ordinal()] * (invertFirst ? -1 : 1));
-            double b = shape(axes[second.ordinal()] * (invertSecond ? -1 : 1));
-            drive = layout == Layout.TANK ? (a + b) / 2 : a;
-            turn = layout == Layout.TANK ? (a - b) / 2 : b;
+            // A mode that ignores a stick must not bypass the neutral start/stop interlock.
+            sticksNeutral = true;
+            for (double axis : axes) {
+                if (!Double.isFinite(axis)) throw new IllegalArgumentException("Non-finite stick input");
+                if (Math.abs(axis) > STICK_DEADBAND) sticksNeutral = false;
+            }
             upHeld = held.contains(gearUp);
             downHeld = held.contains(gearDown);
             precisionHeld = held.contains(precision);
@@ -132,6 +128,17 @@ final class DriversWish {
                 requested = override;
             }
             mode = requested == null ? defaultTurn : requested;
+            if (mode == Mode.CRAB) {
+                crabSide = shape(axes[Axis.LEFT_X.ordinal()]);
+                drive = shape(-axes[Axis.LEFT_Y.ordinal()]);
+                turn = shape(axes[Axis.RIGHT_X.ordinal()]);
+            } else {
+                crabSide = 0;
+                double a = shape(axes[first.ordinal()] * (invertFirst ? -1 : 1));
+                double b = shape(axes[second.ordinal()] * (invertSecond ? -1 : 1));
+                drive = layout == Layout.TANK ? (a + b) / 2 : a;
+                turn = layout == Layout.TANK ? (a - b) / 2 : b;
+            }
         } catch (RuntimeException error) {
             throw new IllegalArgumentException("Could not read " + layout + " controls", error);
         }
@@ -154,7 +161,7 @@ final class DriversWish {
 
     double speedScale() {
         try {
-            return gear.scale * (practice ? PRACTICE_SCALE : 1) * (precisionHeld ? PRECISION_SCALE : 1);
+            return gear.scale * (precisionHeld ? PRECISION_SCALE : 1);
         } catch (RuntimeException error) {
             throw new IllegalStateException("Invalid speed selection", error);
         }

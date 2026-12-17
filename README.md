@@ -1,53 +1,55 @@
 # FTC Pollen Crusader
 
-The robot runs **`Super_OpMode`** on FTC SDK 12.0.0 for BIOBUZZ (2026–27). The default **`CHAIN_6WD`** build uses **two rear motors and two encoders**. Each motor drives three 90 mm wheels through equal sprockets. The thin traction wheels sit in the middle, with omnis at both ends.
+The robot runs **`Super_OpMode`** on FTC SDK 12.0.0 for BIOBUZZ (2026–27). The default **`CHAIN_6WD`** build uses **two rear motors and two encoders**. Each motor has two nominal 4:1 UltraPlanetary cartridges and drives three 90 mm wheels through equal sprockets. The thin traction wheels sit in the middle, with omnis at both ends.
 
-[Driver and tuning guide](doc/drive.md) · [Measurements and field tests](TODO.md) · [Original request and updates](doc/drive-prompt.md) · [TeamCode source map](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/readme.md)
+[All gamepad controls](CONTROLS.md) · [Calibration and PID tuning](CALIBRATION.md) · [How the drive works](doc/drive.md) · [Open checks](TODO.md) · [Original request and updates](doc/drive-prompt.md) · [TeamCode source map](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/readme.md)
 
 ## First drive
 
 1. Configure the two rear REV HD Hex motors as `CH_Motor_02` (left) and `CH_Motor_03` (right). Plug each encoder into its matching port. The centre and front wheels need no hardware entries.
 2. Open this repository in Android Studio and run **TeamCode** on the Robot Controller. Select **Super_OpMode** in TeleOp on the Driver Station.
-3. Secure the robot with all wheels clear and stay clear of both chains. Press **INIT** with the controls released. Confirm **CHAIN_6WD** and press **Y** for the slower practice profile. Check **Hub mount** for logo up and USB left. **Feedback** shows IMU when available and encoders otherwise.
-4. Centre the sticks and press **START**. Gently move one stick at a time in practice. All three wheels on the corresponding side should drive together. Forward travel should give a positive reading for that chain. Press **B** for a drive stop and the Driver Station **STOP** to end the OpMode.
-5. Check the [calibration list](TODO.md) before full-speed testing. Measure the centre axle location, traction tyre spacing and balance. Tune the limits under load.
+3. Secure the robot with all wheels clear and stay clear of both chains. Press **INIT** with the controls released. Confirm **CHAIN_6WD**, **SOFTWARE_PIDF** and **RUN_WITHOUT_ENCODER**. Check **Hub mount** for logo up and USB left. **Feedback** shows IMU when available and encoders otherwise.
+4. Centre the sticks and press **START**. Tap **X** once to shift from Medium to Slow. Gently push the left stick forward. All six wheels should turn forward and both chain readings should be positive. Press **B** for a drive stop and the Driver Station **STOP** to end the OpMode.
+5. Work through [calibration and PID tuning](CALIBRATION.md) before full-speed testing. Measure the centre axle location, traction tyre spacing and balance. Tune the limits under load.
 
-| Motor | Hardware name | SDK direction | Used by |
+| Motor | Hardware name | SDK direction | Six-wheel drive |
 | --- | --- | --- | --- |
-| Rear left | `CH_Motor_02` | Reverse | All builds, entire left chain on `CHAIN_6WD` |
-| Rear right | `CH_Motor_03` | Forward | All builds, entire right chain on `CHAIN_6WD` |
-| Front left | `CH_Motor_00` | Reverse | Four powered omnis only |
-| Front right | `CH_Motor_01` | Forward | Four powered omnis only |
+| Rear left | `CH_Motor_02` | Reverse | Entire left chain |
+| Rear right | `CH_Motor_03` | Forward | Entire right chain |
 
 ## Gamepad 1
 
-| Control | Main profile | Practice profile |
-| --- | --- | --- |
-| X during INIT | Switch between `CHAIN_6WD` and the old `REAR_GRIP` build | Same |
-| Y during INIT | Switch to practice | Switch to main |
-| X after START | Shift down one gear | Same |
-| Y after START | Shift up one gear | Same |
-| Sticks | Left Y drives, right X steers | Left Y and right Y drive each side at up to 35% wheel speed |
-| Stop | B, then release and centre sticks | Same |
-| Precision | Hold A | Hold left stick button |
-| Centre spin | Hold **LT** (left trigger) | Same |
-| Left pivot | Hold **LB** (left bumper) | Same |
-| Right pivot | Hold **RB** (right bumper) | Same |
-| Front corner request | Hold D-pad left or right | Same |
-| Rear-left corner request | Hold D-pad up | Hold A |
-| Rear-right corner request | Hold RT (right trigger) | Same |
-| Free arc | Hold D-pad down to override automatic selection | Default |
+During **INIT**, tap **X** only if you need to switch between `CHAIN_6WD` and `REAR_GRIP`. **START** locks the drivetrain choice. From then on, X only shifts down.
 
-Both profiles start in **Medium**. Tap **X** for Slow or **Y** for High. Slow uses 35%, Medium 65% and High 100% of the selected profile's speed limit. Release both buttons between shifts. The gear stays selected when you let go of the sticks. The Driver Station shows the gear and the current speed cap.
+| After START | Action |
+| --- | --- |
+| Left stick up / down | Drive forward / reverse |
+| Right stick left / right | Steer or set the direction and speed of a pivot |
+| L3 (left stick click) | Hold for [assisted crab mode](CONTROLS.md#assisted-crab-mode). Left stick selects travel. Right stick steers the reference angle. |
+| X / Y | Tap X to shift down or Y to shift up |
+| A | Hold for precision |
+| B | Stop, then release and centre both sticks to resume |
+| LT | Hold to spin about the centre of the middle axle |
+| LB / RB | Hold LB to pivot about the left middle tyre or RB for the right |
+| D-pad down | Hold for continuous steering without automatic pivot selection |
 
-A pivot button chooses the pivot. Steer with the right stick in main or the difference between the sticks in practice. On **CHAIN_6WD**, a centre spin turns about the midpoint of the **middle axle**. A side or corner request stops that chain so the robot turns about the corresponding middle tyre. Both ends can swing sideways. The two chains cannot hold a front or rear corner independently.
+The robot starts in **Medium**. Release both shift buttons between taps. The nominal full-stick speeds are **0.76 m/s** in Slow, **1.40 m/s** in Medium and **2.16 m/s** in High. With software PIDF, full straight stick in High can continue past the nominal 2,800 ticks/s in either direction when both motors have speed to spare. Load, battery and grip determine the actual speed. Use Slow and hold A for the first checks.
 
-During INIT use **X** only when changing physical builds. The old rear grip layout turns about the rear axle. The original four-motor layout stays available by adding `Drivetrain.FOUR_OMNI` to `INIT_DRIVETRAINS` and rebuilding after restoring independent front motors.
+**Hold L3 and push left or right** to walk sideways along alternating forward and reverse arcs. A larger push asks for a wider swing and more speed. Full stick keeps the arcs going, with a target swing of up to 45° each way. Move the right stick horizontally to steer the pattern while moving. Centre both sticks before releasing L3. The nose and tail sweep out, so allow room around the whole chassis.
+
+**Which controls were duplicates?** On `CHAIN_6WD`, D-pad left and D-pad up duplicated **LB**. D-pad right and **RT** duplicated **RB**. Each chain drives all three wheels together, so the end wheels cannot pivot independently. Those four buttons and R3 (right stick click) are free.
+
+## Motor speed control
+
+`VELOCITY_MODE` in [DriveConstants.java](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/DriveConstants.java) selects **`SOFTWARE_PIDF`**. Both rear motors run in `RUN_WITHOUT_ENCODER`. Java reads each encoder with `getVelocity()` and adjusts `setPower()` independently. **Both encoder cables are required.** A `FULL` label means the controller has requested 100% power on that side.
+
+The [software velocity tuning guide](CALIBRATION.md#software-velocity-pidf) walks through the starting gains, straight runs and full-power steering tests. To compare with the hub, use `VelocityMode.HUB_DEFAULT` for its existing gains or `VelocityMode.HUB_PIDF` for explicit hub gains. Rebuild and install after changing modes. The two hub modes use `RUN_USING_ENCODER`.
 
 ## Editing and testing
 
-- [drivers-wish.properties](TeamCode/src/main/assets/drivers-wish.properties) and [drivers-wish.example.properties](TeamCode/src/main/assets/drivers-wish.example.properties) hold the keybinds, starting gear, axes and layouts. Rebuild and deploy after edits.
+- [drivers-wish.properties](TeamCode/src/main/assets/drivers-wish.properties) is the only live controls file. It sets the bindings, starting gear, axes and layout. The [tank example](doc/drivers-wish.example.properties) shows how to use two sticks with the same buttons. Copy its settings to the live file to use it. Rebuild and deploy after edits.
 - [DriveConstants.java](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/DriveConstants.java) holds motor names, axle positions, gearbox and chain ratios, rollout scales, gains, speed limits and the selectable builds.
+- Open the [drive trace viewer](tools/drive-trace.html) locally to compare motor power, integral contributions, wheel speeds, yaw and crab headings. Try its example or [record a short run](CALIBRATION.md#optional-csv-trace).
 - [Super_OpMode.java](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Super_OpMode.java) is the live TeleOp. The disabled copy under `code/` is historical and outside the app build.
 
 Run the controller checks on a laptop with JDK 11 or later. To build the APK, use the Android Studio Gradle JDK and installed Android SDK.

@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Pollen Crusader · Drive tuning</title>
+<style>
+*{box-sizing:border-box}
+:root{font:15px/1.5 system-ui,sans-serif;color:#142e40;background:#f2f5f7;--line:#d7e1e6;--muted:#526978;--navy:#102d40}
+body,h1,h2,p{margin:0}
+main,header>div{max-width:1180px;margin:auto;padding:0 28px}
+header{background:var(--navy);color:white}
+header>div,.bar,.row,form,nav,.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header>div{padding-block:19px}
+.brand{font-size:13px;font-weight:700;color:#ffcd63;letter-spacing:.07em;text-transform:uppercase}
+h1{font-size:23px;letter-spacing:-.03em;line-height:1.2}
+h2{font-size:18px;letter-spacing:-.02em}
+.grow{flex:1}
+button,.open,input{border-radius:7px;padding:8px 13px;font:inherit;font-weight:600;line-height:1.4;background:white;border:1px solid #b9cad4;color:var(--navy)}
+button,.open{cursor:pointer}
+button:hover,.open:hover{filter:brightness(.95)}
+button:focus-visible,input:focus-visible,.open:focus-within,svg:focus-visible{outline:3px solid #389cd2;outline-offset:3px}
+.open{background:#ffcb54;border-color:#ffcb54}
+.open input{position:absolute;width:1px;height:1px;opacity:0;padding:0}
+header button{background:transparent;color:white;border:1px solid #8094a0}
+header button:hover{background:#2c4a60}
+main{padding-block:20px 36px}
+.bar{margin-bottom:14px;gap:10px;font-size:14px}
+#source{overflow-wrap:anywhere;max-width:100%}
+.muted,.hint{color:var(--muted)}
+.badge{font-size:12px;border-radius:4px;padding:3px 8px;font-weight:700;background:#d2f3e7;color:#055940}
+.demo{background:#ffebbe;color:#714403}
+#error{background:#ffe5dd;color:#7e2618;border-left:4px solid #b74931;padding:10px;margin-bottom:12px}
+section{background:white;border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 6px #17354805}
+section+section{margin-top:16px}
+.row{padding:16px 21px;justify-content:space-between}
+nav{gap:4px;padding:4px;background:#edf2f5;border-radius:9px}
+nav button{padding:7px 12px;border:0;background:transparent;color:#405966;font-size:14px}
+nav button[aria-pressed=true]{background:var(--navy);color:white}
+form{font-size:13px;gap:7px}
+form input{width:93px;margin-left:4px;padding:6px 4px 6px 8px;font-variant-numeric:tabular-nums}
+form button{padding:6px 10px}
+#rangeBtn{background:#164769;color:white;border-color:#164769}
+#legend{display:flex;align-items:center;gap:15px;flex-wrap:wrap;padding:0 22px 4px;font-size:13px;min-height:26px}
+#legend span{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-variant-numeric:tabular-nums}
+#legend i{width:21px;border-top:3px solid}
+#plot{display:block;width:100%;height:315px;cursor:crosshair;touch-action:pan-y;user-select:none;overflow:hidden}
+#plot text{fill:#4a6271;font-size:12px;font-variant-numeric:tabular-nums}
+#hover{font-size:13px;font-variant-numeric:tabular-nums;color:#405967}
+.strip{padding:10px 22px;border-top:1px solid var(--line);font-size:13px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
+.tools{font-size:13px;color:var(--muted)}
+.tools b{color:#193648}
+.scroller{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+th,td{padding:9px 20px;border-top:1px solid #e4eaee}
+thead{background:#f5f8fa;color:#4b6170;font-size:12px}
+th:first-child{text-align:left}
+tbody tr.active{background:#e2f5ef;color:#084937}
+.hint{font-size:13px;padding:13px 21px}
+footer{margin-top:16px;color:var(--muted);font-size:13px}
+footer summary{cursor:pointer;font-weight:700;color:#234661}
+footer p{margin-top:8px}
+code{font:13px monospace;overflow-wrap:anywhere}
+@media(max-width:780px){
+ main,header>div{padding-inline:12px}
+ header>div{gap:10px}
+ header .grow{flex-basis:70%}
+ .row{padding:12px;gap:10px}
+ nav{width:100%;display:grid;grid-template-columns:1fr 1fr}
+ nav button{padding:7px}
+ nav button:last-child{grid-column:span 2}
+ form{gap:6px}
+ form label{display:flex;align-items:center}
+ form input{width:78px}
+ #legend,.hint,.strip{padding-inline:12px}
+ #plot{height:265px}
+ th,td{padding:8px 10px}
+ .tools{gap:7px}
+}
+@media(max-width:660px){
+ form{display:grid;grid-template-columns:1fr 1fr;width:100%}
+ form input{width:0;min-width:0;flex:1}
+ form span{display:none}
+ form label::after{content:"s";padding-left:4px}
+ thead,tbody td.omit{display:none}
+ table,tbody{display:block}
+ tbody tr{display:none}
+ tbody tr.active{display:grid;grid-template-columns:1fr 1fr;background:white}
+ tbody th,tbody td:last-child{grid-column:span 2}
+ tbody th{background:#e2f5ef}
+ tbody td{font-weight:bold;text-align:left;padding:8px 12px}
+ tbody td::before{display:block;content:attr(data-label);font-size:12px;color:var(--muted);font-weight:500}
+}
+</style>
+</head>
+<body>
+<header><div>
+<svg width="37" height="37" viewBox="0 0 42 42" aria-hidden="true">
+<path fill="none" stroke="#ffcb54" stroke-width="3" d="M21 2 38 12V30L21 40 4 30V12Z"/>
+<path fill="none" stroke="#ffcb54" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" d="M10 22H16L19 13 24 29 27 20H32"/>
+</svg>
+<div class="grow"><div class="brand">Pollen Crusader</div><h1>Drive tuning</h1></div>
+<button id="example">Example</button>
+<button id="export">Export CSV</button>
+<label class="open">Open trace<input id="file" type="file" accept=".csv,.log,.txt,text/plain,text/csv"></label>
+</div></header>
+<main>
+<div class="bar"><span id="kind" class="badge demo">Example</span><strong id="source"></strong>
+<span id="status" class="muted" aria-live="polite"></span><span class="grow"></span>
+<span class="muted">Local files only · No robot connection</span></div>
+<div role="alert" id="error" hidden></div>
+<section aria-label="Trace plot">
+<div class="row">
+<nav id="channels" aria-label="Signal"></nav>
+<form id="range">
+<label>From <input id="start" type="number" step="any" aria-label="From seconds" required></label>
+<label>To <input id="end" type="number" step="any" aria-label="To seconds" required></label>
+<span>s</span><button id="rangeBtn">Apply</button><button type="button" id="reset">Full run</button>
+</form>
+</div>
+<div id="legend"></div>
+<svg id="plot" role="img" tabindex="0" aria-label="Drive trace by time. Drag to select an interval. Arrow keys move the cursor."></svg>
+<div class="strip"><span id="hover"></span><span class="muted">Drag to zoom · Arrow keys to inspect samples</span></div>
+</section>
+<section>
+<div class="row"><h2>Selected interval</h2><div id="metrics" class="tools"></div></div>
+<div class="scroller"><table>
+<thead><tr><th>Signal</th><th>Mean goal</th><th>Mean read</th><th>Mean |error|</th><th>Peak |error|</th><th>Steady error</th></tr></thead>
+<tbody id="stats"></tbody></table></div>
+<p id="speedHint" class="hint">Select a steady section after the ramp. The percentage compares mean speeds when the target range stays within 5% of a nonzero mean. Heading errors wrap at ±180°. Gaps in the trace can hide peaks.</p>
+<p id="powerHint" class="hint" hidden>Signed power runs from −1 to +1. The I traces show the integral contribution. Full power leaves no additional effort for the controller to add. Compare with the speed error over the same interval.</p>
+</section>
+<footer><details><summary>How to collect a trace</summary>
+<p>For a short tuning run, enable <code>LOG_TUNING</code> in <code>DriveConstants.java</code>, rebuild and install. After STOP, save the recent log with <code>adb logcat -d -v raw -s PollenDrive:I &gt; trial.txt</code>. Open the file here. The newest run with a TUNE header is selected. Disable logging again after testing.</p>
+<p>Export CSV saves the selected samples. Follow CALIBRATION.md for the bench checks and tuning order. The example uses synthetic data to illustrate lag and tracking error.</p>
+</details></footer>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const oldHeader = "time_s,dt_s,state,mode,gear,scale,limited,left_goal_tps,left_read_tps,right_goal_tps,right_read_tps,yaw_goal_rad_s,yaw_cmd_rad_s,yaw_read_rad_s,encoder_rad_s,zero_deg,heading_goal_deg,heading_read_deg,phase_deg";
+const header = oldHeader + ",velocity_mode,left_power,right_power,left_i_power,right_i_power";
+const fields = header.split(",");
+const channels = [
+  ["Left chain","ticks/s",["left_goal_tps","left_read_tps"]],
+  ["Right chain","ticks/s",["right_goal_tps","right_read_tps"]],
+  ["Yaw rate","rad/s",["yaw_goal_rad_s","yaw_read_rad_s","yaw_cmd_rad_s","encoder_rad_s"]],
+  ["Crab heading","°",["heading_goal_deg","heading_read_deg","zero_deg"]],
+  ["Motor power","Power",["left_power","right_power","left_i_power","right_i_power"]]
+];
+const powerChannel = channels.length-1;
+const powerSeries = ["Left", "Right", "Left I", "Right I"];
+const speedLabels = Array.from(document.querySelectorAll("thead th"), el=>el.textContent);
+const powerLabels = ["Signal","Mean power","Peak |power|","At full power","Mean I","Peak |I|"];
+const colors = ["#2854bb","#008069","#b95715","#8549ab"];
+const series = ["Goal","Measured","Command","Encoder"];
+const wrap = a => ((a + 180) % 360 + 360) % 360 - 180;
+let data = [], view = [], current = 0, focus = 0, drag = null, scale, demo = true;
+
+// Read the latest run. RobotLog can prefix a clock offset even in raw logcat.
+function parse(text) {
+  let samples, skipped = 0, runs = 0, legacy = false;
+  for (let line of text.split(/\r?\n/)) {
+    const marker = line.indexOf("TUNE,");
+    line = (marker < 0 ? line : line.slice(marker + 5)).trim();
+    if (line === header || line === oldHeader) {
+      legacy = line === oldHeader; samples = []; skipped = 0; runs++; continue;
+    }
+    if (!samples || (!/^\d/.test(line) && marker < 0)) continue;
+    const values = line.split(",");
+    if (legacy) values.push("LEGACY","","","","");
+    if (values.length !== fields.length) { skipped++; continue; }
+    const row = {};
+    let valid = true;
+    fields.forEach((key, index) => {
+      const value = values[index];
+      if (["state","mode","gear"].includes(key)) {
+        valid = valid && /^[A-Z][A-Z_0-9]*$/.test(value);
+        row[key] = value;
+      } else if (key === "limited") {
+        valid = valid && (value === "true" || value === "false");
+        row[key] = value === "true";
+      } else if (key === "velocity_mode") {
+        valid = valid && ["LEGACY","HUB_DEFAULT","HUB_PIDF","SOFTWARE_PIDF"].includes(value);
+        row[key] = value;
+      } else if (index >= 20 && row.velocity_mode !== "SOFTWARE_PIDF") {
+        valid = valid && value === "";
+        row[key] = null;
+      } else if (index >= 15 && index < 19 && !value && row.mode !== "CRAB") {
+        row[key] = null;
+      } else {
+        row[key] = Number(value);
+        valid = valid && value.trim() !== "" && Number.isFinite(row[key]);
+        if (index >= 20 && Math.abs(row[key]) > 1) valid = false;
+      }
+    });
+    if (samples.length && (samples[samples.length-1].time_s >= row.time_s || samples[0].velocity_mode !== row.velocity_mode)) valid = false;
+    if (valid && row.time_s >= 0) samples.push(row);
+    else skipped++;
+  }
+  if (!samples) throw Error("No drive trace header found. Use a PollenDrive log or the CSV from CALIBRATION.md.");
+  if (samples.length < 2) throw Error("The latest run needs at least two valid samples. Capture another run from START.");
+  return {samples, skipped, runs};
+}
+
+// Synthetic example for trying the controls without a robot or log file.
+function example() {
+  const csv = [header];
+  let left = 0, right = 0, angle = 0;
+  for (let i=0; i<=500; i++) {
+    const t=i/50, crab=t>=5, phase=(t-5)*2*Math.PI/2.2;
+    const goal=crab?45*Math.sin(phase):0;
+    const speed=crab?360*Math.sin(phase):Math.min(980,Math.max(0,(t-.4)*2600),Math.max(0,(3-t)*2750));
+    const yaw=crab?2.24*Math.cos(phase):(t>=3.3 && t<4.4?1.75:0);
+    const l=speed+206*yaw, r=speed-206*yaw;
+    left+=(.98*l-left)*.26; right+=(.945*r-right)*.21;
+    angle+=(goal-angle)*.25;
+    const rate=(left-right)/412;
+    csv.push([t,.02,l||r?"DRIVING":"READY",crab?"CRAB":yaw?"CENTER":"ARC",crab?"HIGH":"SLOW",
+      crab?1:.35,!crab&&speed>0&&speed<980,l,left,r,right,yaw,yaw,rate,rate,
+      crab?0:null,crab?goal:null,crab?angle:null,crab?(phase*180/Math.PI)%360:null,
+      "SOFTWARE_PIDF",l/2800,r/2800,0,0].join(","));
+  }
+  load(csv.join("\n"),"Simulated motor response",true);
+}
+function report(error) {
+  $("error").textContent=error?.message || "";
+  $("error").hidden=!error;
+}
+function load(text, name, isExample) {
+  const {samples,skipped,runs}=parse(text);
+  data=samples;
+  demo=isExample;
+  $("kind").textContent=demo?"Example":"Log";
+  $("kind").classList.toggle("demo",demo);
+  $("source").textContent=name;
+  $("status").textContent=[runs>1?"Last of "+runs+" runs":"",samples.length+" samples",samples[0].velocity_mode,
+    skipped?skipped+" invalid rows skipped":""].filter(Boolean).join(" · ");
+  $("channels").lastElementChild.hidden=samples[0].velocity_mode!=="SOFTWARE_PIDF";
+  current=0;
+  select(data);
+}
+function mean(values) {
+  return values.reduce((a,b)=>a+b,0)/values.length;
+}
+function statRow(name,cells,active,labels) {
+  const row=$("stats").insertRow();
+  if(active) row.className="active";
+  const title=document.createElement("th");
+  title.scope="row"; title.textContent=name; row.append(title);
+  cells.forEach((value,i)=>{
+    const cell=row.insertCell();
+    cell.dataset.label=labels[i+1];
+    if(value==="—" && labels===speedLabels && name.startsWith("Crab") && (i<2 || i===4)) cell.className="omit";
+    cell.setAttribute("aria-label",cell.dataset.label+" "+value);
+    cell.textContent=value;
+  });
+}
+function stats() {
+  let worst=0, limited=0, gaps=0;
+  view.forEach((r,i)=>{
+    const step=i?r.time_s-view[i-1].time_s:r.dt_s;
+    if (i && step > r.dt_s*1.5 + .001) gaps++;
+    worst=Math.max(worst,r.dt_s,step);
+    if(r.limited) limited++;
+  });
+  $("metrics").innerHTML="<span><b>"+view.length+"</b> samples</span><span><b>"+
+      (100*limited/view.length).toFixed(1)+"%</b> limited</span><span><b>"+
+      (1000*worst).toFixed(1)+" ms</b> longest interval</span>"+(gaps?"<b>"+gaps+" gaps</b>":"");
+  $("stats").replaceChildren();
+  const power=current===powerChannel;
+  $("speedHint").hidden=power; $("powerHint").hidden=!power;
+  const labels=power?powerLabels:speedLabels;
+  document.querySelectorAll("thead th").forEach((el,i)=>el.textContent=labels[i]);
+  if(power) {
+    const peak=values=>values.reduce((a,b)=>Math.max(a,Math.abs(b)),0);
+    for(const side of ["left","right"]) {
+      const outputs=view.map(r=>r[side+"_power"]), terms=view.map(r=>r[side+"_i_power"]);
+      const full=outputs.filter(value=>Math.abs(value)>=1).length;
+      statRow(side==="left"?"Left chain":"Right chain",[mean(outputs).toFixed(3),peak(outputs).toFixed(3),
+        (100*full/view.length).toFixed(1)+"%",mean(terms).toFixed(3),peak(terms).toFixed(3)],true,labels);
+    }
+    return;
+  }
+  channels.forEach(([name,unit,keys],index)=>{
+    if(index===powerChannel) return;
+    const samples=view.filter(r=>r[keys[0]]!==null);
+    let cells=["—","—","—","—","—"];
+    if(samples.length) {
+      const goals=samples.map(r=>r[keys[0]]), reads=samples.map(r=>r[keys[1]]);
+      const heading=index===3, decimals=index===2?3:1;
+      const errors=goals.map((v,i)=>Math.abs(heading?wrap(v-reads[i]):v-reads[i]));
+      const a=mean(goals), b=mean(reads);
+      const spread=goals.reduce((a,b)=>Math.max(a,b))-goals.reduce((a,b)=>Math.min(a,b));
+      if(!heading) {
+        cells[0]=a.toFixed(decimals); cells[1]=b.toFixed(decimals);
+        if(samples.length>1 && a!==0 && spread <= .05*Math.abs(a)) cells[4]=(100*Math.abs((a-b)/a)).toFixed(2)+"%";
+      }
+      cells[2]=mean(errors).toFixed(decimals);
+      cells[3]=errors.reduce((a,b)=>Math.max(a,b)).toFixed(decimals);
+    }
+    statRow(name+" ("+unit+")",cells,index===current,labels);
+  });
+}
+function select(samples) {
+  report(null);
+  view=samples; drag=null; focus=Math.floor(view.length/2);
+  $("start").value=Number(view[0].time_s.toFixed(3));
+  $("end").value=Number(view[view.length-1].time_s.toFixed(3));
+  stats(); plot();
+}
+function zoom(a,b) {
+  const chosen=data.filter(r=>r.time_s>=a-.0005 && r.time_s<=b+.0005);
+  if(chosen.length<2) { report(Error("Select an interval with at least two samples, starting before the end time.")); return; }
+  select(chosen);
+}
+function plot() {
+  if(view.length<2) return;
+  const svg=$("plot"), w=svg.clientWidth, h=svg.clientHeight;
+  const [,unit,keys]=channels[current];
+  const l=64,r=w-22,top=18,b=h-43;
+  const first=view[0].time_s, last=view[view.length-1].time_s;
+  let low=Infinity, high=-Infinity;
+  for(const sample of view) for(const key of keys) {
+    if(sample[key]===null) continue;
+    low=Math.min(low,sample[key]); high=Math.max(high,sample[key]);
+  }
+  const empty=!Number.isFinite(low);
+  if(empty) {low=-1;high=1;}
+  const padding=Math.max((high-low)*.13, .02*Math.abs(high), (current===2 || current===powerChannel) ? 0.01 : 1);
+  low-=padding; high+=padding;
+  const x=t=>l+(r-l)*(t-first)/(last-first), y=v=>b-(b-top)*(v-low)/(high-low);
+  scale={l,r,top,b,x,y,t:x=>first+Math.min(1,Math.max(0,(x-l)/(r-l)))*(last-first)};
+  const elements=[];
+  for(let i=0;i<=4;i++) {
+    const v=low+(high-low)*i/4, vY=y(v);
+    elements.push('<path d="M'+l+' '+vY+'H'+r+'" stroke="#e1e9ed"/>',
+      '<text x="'+(l-9)+'" y="'+(vY+4)+'" text-anchor="end">'+Number(v.toFixed(current===2||current===powerChannel?2:high-low<20?1:0))+'</text>');
+  }
+  if(low<0&&high>0) elements.push('<path d="M'+l+' '+y(0)+'H'+r+'" stroke="#9bb0bf"/>');
+  const count=Math.max(2,Math.floor((r-l)/95));
+  for(let i=0;i<=count;i++) {
+    const time=first+(last-first)*i/count;
+    elements.push('<path d="M'+x(time)+' '+top+'V'+b+'" stroke="#ebf0f3"/>',
+      '<text x="'+x(time)+'" y="'+(b+21)+'" text-anchor="middle">'+time.toFixed(last-first<.2?3:2)+'</text>');
+  }
+  elements.push('<text x="'+((l+r)/2)+'" y="'+(h-2)+'" text-anchor="middle">Time (s)</text>');
+  // Break paths across missing samples, mode changes and wrapped angles.
+  for(let k=keys.length-1;k>=0;k--) {
+    const key=keys[k];
+    let path="", previous=null;
+    for(const sample of view) {
+      const value=sample[key];
+      if(value===null) {previous=null; continue;}
+      const gap=previous && (sample.time_s-previous.time_s>1.5*sample.dt_s+.001 ||
+          (current===3 && Math.abs(value-previous[key])>180));
+      path+=(previous&&!gap?"L":"M")+x(sample.time_s).toFixed(2)+" "+y(value).toFixed(2);
+      previous=sample;
+    }
+    elements.push('<path d="'+path+'" stroke="'+colors[k]+'" fill="none" stroke-width="'+(k===1?2.6:2)+'" stroke-linejoin="round" stroke-dasharray="'+(["7 4","none","3 3","10 4 2 4"][k])+'"/>');
+  }
+  if(empty) elements.push('<text x="'+((l+r)/2)+'" y="'+(h/2)+'" text-anchor="middle">No L3 samples in this interval</text>');
+  elements.push('<rect id="shade" y="'+top+'" height="'+(b-top)+'" fill="#0878b8" opacity=".14" width="0"/>','<g id="cursor"></g>');
+  svg.innerHTML=elements.join("");
+  $("channels").querySelectorAll("button").forEach((el,i)=>el.setAttribute("aria-pressed",i===current));
+  $("legend").innerHTML="<strong>"+(current===3?"Angle (°)":unit)+"</strong>"+keys.map((key,i)=>
+    '<span style="color:'+colors[i]+'"><i style="border-top-style:'+(i===1?'solid':'dashed')+'"></i>'+
+    (current===powerChannel?powerSeries[i]:key==="zero_deg"?"Zero":series[i])+' <b id="v'+i+'"></b></span>').join("");
+  inspect(focus);
+}
+function inspect(index) {
+  focus=Math.max(0,Math.min(view.length-1,index));
+  const sample=view[focus], {x,y,top,b}=scale;
+  const xx=x(sample.time_s);
+  let cursor='<path d="M'+xx+' '+top+'V'+b+'" stroke="#496476" stroke-dasharray="3 3"/>';
+  channels[current][2].forEach((key,i)=>{
+    const value=sample[key];
+    $("v"+i).textContent=value===null?"—":value.toFixed(current===2||current===powerChannel?3:1);
+    if(value!==null) cursor+='<circle cx="'+xx+'" cy="'+y(value)+'" r="4" fill="'+colors[i]+'" stroke="white" stroke-width="1.5"/>';
+  });
+  $("cursor").innerHTML=cursor;
+  $("hover").textContent=sample.time_s.toFixed(3)+" s  ·  "+sample.state+"  ·  "+sample.mode+"  ·  "+
+      sample.gear+" "+(100*sample.scale).toFixed(1)+"%"+(sample.limited?"  ·  limited":"");
+}
+function sampleAt(event) {
+  const t=scale.t(event.clientX-$("plot").getBoundingClientRect().left);
+  let lo=0, hi=view.length-1;
+  while(lo<hi) {
+    const mid=Math.floor((lo+hi)/2);
+    if(view[mid].time_s<t) lo=mid+1; else hi=mid;
+  }
+  return lo && t-view[lo-1].time_s < view[lo].time_s-t ? lo-1 : lo;
+}
+$("plot").onpointerdown=event=>{
+  if(event.button!==0) return;
+  event.currentTarget.setPointerCapture(event.pointerId);
+  drag=sampleAt(event); inspect(drag);
+};
+$("plot").onpointermove=event=>{
+  inspect(sampleAt(event));
+  if(drag===null) return;
+  const a=scale.x(view[drag].time_s), b=scale.x(view[focus].time_s);
+  $("shade").setAttribute("x",Math.min(a,b)); $("shade").setAttribute("width",Math.abs(b-a));
+};
+$("plot").onpointerup=event=>{
+  if(drag===null) return;
+  const first=view[drag].time_s, last=view[sampleAt(event)].time_s;
+  drag=null; $("shade").setAttribute("width",0);
+  if(Math.abs(scale.x(first)-scale.x(last))>6) zoom(Math.min(first,last),Math.max(first,last));
+};
+$("plot").onpointercancel=()=>{drag=null; $("shade").setAttribute("width",0);};
+$("plot").onkeydown=event=>{
+  if(event.key==="ArrowLeft"||event.key==="ArrowRight") {
+    event.preventDefault(); inspect(focus+(event.key==="ArrowLeft"?-1:1));
+  }
+};
+$("range").onsubmit=event=>{event.preventDefault();zoom(Number($("start").value),Number($("end").value));};
+$("reset").onclick=()=>select(data);
+$("example").onclick=example;
+$("file").onchange=async event=>{
+  const file=event.target.files[0];
+  if(!file) return;
+  try { load(await file.text(),file.name,false); }
+  catch(error) { report(error); }
+  finally { event.target.value=""; }
+};
+$("export").onclick=()=>{
+  const text=[header,...view.map(row=>fields.map(k=>row[k]).join(","))].join("\r\n")+"\r\n";
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([text],{type:"text/csv"}));
+  a.download=demo?"pollen-example.csv":"pollen-trace.csv";
+  a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+channels.forEach(([name],index)=>{
+  const button=document.createElement("button");
+  button.textContent=name;
+  button.onclick=()=>{current=index;stats();plot();};
+  $("channels").append(button);
+});
+window.onresize=plot;
+example();
+</script>
+</body>
+</html>

@@ -32,6 +32,7 @@ package org.firstinspires.ftc.teamcode;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.Gamepad;
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
@@ -43,7 +44,7 @@ import static org.firstinspires.ftc.teamcode.DriveConstants.*;
 import static org.firstinspires.ftc.teamcode.DriversWish.Axis;
 import static org.firstinspires.ftc.teamcode.DriversWish.Button;
 
-/** Select physical drivetrain and driver profile during INIT, then centre both sticks. */
+/** Select the physical drivetrain during INIT, then centre both sticks. */
 @TeleOp(name = "Super_OpMode")
 public class Super_OpMode extends LinearOpMode {
     private final Gamepad pad = new Gamepad();
@@ -53,11 +54,9 @@ public class Super_OpMode extends LinearOpMode {
 
     @Override public void runOpMode() {
         // Closing the hardware stops every mapped motor on STOP, interruption or an exception.
-        try (DriveHardware robot = new DriveHardware()) {
-            DriveController drive = new DriveController(DEFAULT_DRIVETRAIN);
-            DriversWish primary = loadProfile(false);
-            DriversWish practice = loadProfile(true);
-            DriversWish wish = primary;
+        try (DriveHardware robot = new DriveHardware(VELOCITY_MODE)) {
+            DriveController drive = new DriveController(DEFAULT_DRIVETRAIN, VELOCITY_MODE);
+            DriversWish wish = loadControls();
             robot.initialize(hardwareMap, drive.build);
             telemetry.setMsTransmissionInterval(TELEMETRY_MS);
 
@@ -68,23 +67,17 @@ public class Super_OpMode extends LinearOpMode {
             double nextDisplay = 0;
             while (opModeInInit()) {
                 readControls(wish);
-                boolean profile = held.contains(wish.profile);
                 boolean hardware = held.contains(wish.hardware);
-                if (connected && released && profile != hardware) {
-                    if (profile) {
-                        wish = wish.practice ? primary : practice;
-                    } else {
-                        // Advance even after a rejected selection so the next tap can skip it.
-                        selection = (selection + 1) % INIT_DRIVETRAINS.length;
-                        Drivetrain next = INIT_DRIVETRAINS[selection];
-                        warning = robot.select(hardwareMap, next);
-                        if (warning == null) drive = new DriveController(next);
-                    }
+                if (connected && released && hardware && INIT_DRIVETRAINS.length > 1) {
+                    selection = (selection + 1) % INIT_DRIVETRAINS.length;
+                    Drivetrain next = INIT_DRIVETRAINS[selection];
+                    warning = robot.select(hardwareMap, next);
+                    if (warning == null) drive = new DriveController(next, VELOCITY_MODE);
                     nextDisplay = 0;
                 }
-                released = connected && !profile && !hardware;
+                released = connected && !hardware;
                 if (clock.milliseconds() >= nextDisplay) {
-                    robot.sample();
+                    robot.sample(false);
                     showInit(robot, drive, wish, warning);
                     nextDisplay = clock.milliseconds() + TELEMETRY_MS;
                 }
@@ -92,19 +85,21 @@ public class Super_OpMode extends LinearOpMode {
             }
             if (isStopRequested()) return;
             waitForStart();
+            if (LOG_TUNING) RobotLog.ii(LOG_TAG, "TUNE," + DriveTrace.HEADER);
             clock.reset();
             nextDisplay = 0;
             double previous = -LOOP_MS / 1000.0;
             while (opModeIsActive()) {
                 double startedMs = clock.milliseconds();
-                robot.sample();
                 readControls(wish);
+                robot.sample(wish.mode == DriversWish.Mode.CRAB);
                 double now = clock.seconds();
                 double dt = now - previous;
                 previous = now;
-                drive.update(wish, robot.measuredTps, robot.imuYaw, dt);
+                drive.update(wish, robot.measuredTps, robot.imuYaw, robot.imuHeading, dt);
                 if (isStopRequested()) break;
                 robot.apply(drive);
+                if (LOG_TUNING) RobotLog.ii(LOG_TAG, "TUNE," + DriveTrace.row(now, dt, drive, wish, robot.measuredTps));
                 if (startedMs >= nextDisplay) {
                     showDrive(robot, drive, wish, now, dt);
                     nextDisplay = startedMs + TELEMETRY_MS;
@@ -117,12 +112,11 @@ public class Super_OpMode extends LinearOpMode {
         }
     }
 
-    private DriversWish loadProfile(boolean practice) throws IOException {
-        String name = practice ? PRACTICE_FILE : DRIVER_FILE;
-        try (InputStream stream = hardwareMap.appContext.getAssets().open(name)) {
-            return new DriversWish(stream, practice);
+    private DriversWish loadControls() throws IOException {
+        try (InputStream stream = hardwareMap.appContext.getAssets().open(DRIVER_FILE)) {
+            return new DriversWish(stream);
         } catch (IOException error) {
-            throw new IOException("Cannot read " + name, error);
+            throw new IOException("Cannot read " + DRIVER_FILE, error);
         }
     }
 
@@ -171,11 +165,12 @@ public class Super_OpMode extends LinearOpMode {
             telemetry.addData("Hardware", "%s | %s", drive.build,
                     wish.hardware == Button.NONE || INIT_DRIVETRAINS.length == 1 ? "locked" : wish.hardware + " to switch");
             if (warning != null) telemetry.addData("Switch rejected", warning);
-            telemetry.addData("Profile", "%s %s | %s", wish.practice ? "Practice" : "Main",
-                    wish.layout, wish.profile == Button.NONE ? "locked" : wish.profile + " to switch");
-            telemetry.addData("Controls", "Stop %s | precision %s | %s", wish.stop, wish.precision, wish.defaultTurn);
+            telemetry.addData("Controls", "%s | %s | stop %s | precision %s",
+                    wish.layout, wish.defaultTurn, wish.stop, wish.precision);
             telemetry.addData("Gear at START", "%s | %s down | %s up", wish.gear, wish.gearDown, wish.gearUp);
-            telemetry.addData("Feedback", "%s | %s PIDF", robot.yawSource, OVERRIDE_HUB_PIDF ? "custom" : "hub");
+            telemetry.addData("Feedback", "%s | %s", robot.yawSource, drive.velocityMode);
+            telemetry.addData("Motor mode", drive.velocityMode == VelocityMode.SOFTWARE_PIDF
+                    ? "RUN_WITHOUT_ENCODER" : "RUN_USING_ENCODER");
             if (USE_IMU) {
                 telemetry.addData("Hub mount", "Logo %s | USB %s", HUB_LOGO_FACING, HUB_USB_FACING);
                 if (Double.isFinite(robot.imuYaw)) telemetry.addData("IMU", "%+.2f rad/s (right +)", robot.imuYaw);
@@ -185,14 +180,22 @@ public class Super_OpMode extends LinearOpMode {
                 telemetry.addData("Chain", "2 rear motors | %.0f mm centre | %.2f:1", TRACTION_DIAMETER_M * 1000,
                         CHAIN_CENTRE_RATIO);
             }
-            telemetry.addData("Wheel", "%.2f ticks/rev | %.2f m/s in %s", drive.build.ticksPerRev,
-                    drive.maxWheelMps * wish.gear.scale * (wish.practice ? PRACTICE_SCALE : 1), wish.gear);
+            telemetry.addData("Wheel", "%.2f ticks/rev | %.2f m/s nominal in %s", drive.build.ticksPerRev,
+                    drive.nominalWheelMps * wish.gear.scale, wish.gear);
             telemetry.addData("Track / base", "%.0f / %.0f mm", drive.build.trackM * 1000, WHEELBASE_M * 1000);
             telemetry.addData("Pivot axle", "%.0f mm from rear | %.2f rad/s max",
                     (drive.build.pivotForwardM + WHEELBASE_M / 2) * 1000, drive.maxYaw);
-            for (Wheel wheel : drive.build.motors) {
+            for (Wheel wheel : WHEELS) {
                 telemetry.addData(motorLabel(drive.build, wheel), "%s | %d ticks",
                         wheel.hardwareName, robot.position[wheel.ordinal()]);
+                PIDFCoefficients gains = robot.velocityPidf[wheel.ordinal()];
+                String label = wheel.left ? "L PIDF" : "R PIDF";
+                if (drive.velocityMode == VelocityMode.SOFTWARE_PIDF) {
+                    VelocityGains active = drive.software[wheel.ordinal()].gains;
+                    telemetry.addData(label, "Java | %.3f %.3f %.4f %.3f", active.p, active.i, active.d, active.f);
+                } else if (gains == null) telemetry.addData(label, "Readback unavailable");
+                else telemetry.addData(label, "%s | %.3f %.3f %.4f %.4f",
+                        gains.algorithm, gains.p, gains.i, gains.d, gains.f);
             }
             telemetry.update();
         } catch (RuntimeException error) {
@@ -202,22 +205,40 @@ public class Super_OpMode extends LinearOpMode {
 
     private void showDrive(DriveHardware robot, DriveController drive, DriversWish wish, double time, double dt) {
         try {
-            telemetry.addData("Drive", "%s | %.1f s | %.1f ms", connected ? drive.state : "NO GAMEPAD", time, dt * 1000);
+            telemetry.addData("Drive", "%s%s | %.1f s | %.1f ms", connected ? drive.state : "NO GAMEPAD",
+                    drive.limited ? " (limited)" : "", time, dt * 1000);
             double scale = wish.speedScale();
-            telemetry.addData("Gear", "%s%s | %.2f%% | %.2f m/s target cap", wish.gear,
-                    wish.precisionHeld ? " + precision" : "", 100 * scale, drive.maxWheelMps * scale);
+            telemetry.addData("Gear", "%s%s | %.2f%% | %.2f m/s nominal", wish.gear,
+                    wish.precisionHeld ? " + precision" : "", 100 * scale, drive.nominalWheelMps * scale);
             telemetry.addData("Driver", "%s | %s | %.2f drive | %.2f turn", drive.build, wish.layout, wish.drive, wish.turn);
-            telemetry.addData("Pivot", "%s -> %s%s", wish.mode, drive.mode, drive.limited ? " (limited)" : "");
-            telemetry.addData("Speed", "%.2f m/s | %s", drive.measuredForward, robot.yawSource);
+            if (drive.mode == DriversWish.Mode.CRAB) {
+                telemetry.addData("Crab", "side %+.2f | zero %+.1f deg | phase %.0f deg",
+                        wish.crabSide, Math.toDegrees(drive.crab.zero), Math.toDegrees(drive.crab.phase));
+                if (wish.crabSide != 0 && wish.drive == 0) {
+                    telemetry.addData("Arc", "est. fore/aft %+.0f mm", drive.crab.excursionM * 1000);
+                }
+                telemetry.addData("Heading deg", "goal %+.1f | read %+.1f | error %+.1f",
+                        Math.toDegrees(drive.crab.target), Math.toDegrees(drive.crab.heading),
+                        Math.toDegrees(drive.crab.error));
+            } else {
+                telemetry.addData("Pivot", "%s -> %s", wish.mode, drive.mode);
+            }
+            telemetry.addData("Speed", "%.2f m/s | %s | %s", drive.measuredForward, robot.yawSource, drive.velocityMode);
+            if (drive.velocityMode == VelocityMode.SOFTWARE_PIDF) {
+                VelocityPidf l = drive.software[Wheel.BACK_LEFT.ordinal()];
+                VelocityPidf r = drive.software[Wheel.BACK_RIGHT.ordinal()];
+                telemetry.addData("Power", "L %+.3f%s | R %+.3f%s",
+                        l.power, l.saturated ? " FULL" : "", r.power, r.saturated ? " FULL" : "");
+            }
             telemetry.addData("Yaw rad/s", "goal %.2f | cmd %.2f | read %.2f",
                     drive.targetYaw, drive.commandedYaw, drive.measuredYaw);
             if (Double.isFinite(robot.imuYaw)) telemetry.addData("Encoder yaw", "%+.2f rad/s", drive.encoderYaw);
             telemetry.addLine("Motor   target / read / error (ticks/s) | position");
-            for (Wheel wheel : drive.build.motors) {
+            for (Wheel wheel : WHEELS) {
                 int i = wheel.ordinal();
-                telemetry.addData(motorLabel(drive.build, wheel), "%.0f / %.0f / %+.0f | %d%s", drive.targetTps[i],
-                        robot.measuredTps[i], drive.targetTps[i] - robot.measuredTps[i], robot.position[i],
-                        wheel == drive.coast ? " FLOAT" : "");
+                double goal = drive.motorGoalTps(i);
+                telemetry.addData(motorLabel(drive.build, wheel), "%.0f / %.0f / %+.0f | %d", goal,
+                        robot.measuredTps[i], goal - robot.measuredTps[i], robot.position[i]);
             }
             telemetry.update();
         } catch (RuntimeException error) {
